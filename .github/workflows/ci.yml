@@ -77,6 +77,9 @@ jobs:
           deno-version: v2.x
           cache: true
 
+      - name: Install dependencies
+        run: deno install
+
       - name: Check Formatting & Lint
         run: |
           deno fmt --check
