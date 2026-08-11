@@ -1,0 +1,41 @@
+pre-commit:
+  parallel: true
+  commands:
+    # Backend
+    go-vet:
+      root: "backend/"
+      glob: "*.go"
+      run: go vet ./...
+
+    golangci-lint:
+      root: "backend/"
+      glob: "*.go"
+      run: golangci-lint run --new-from-rev=HEAD~1
+
+    go-fmt:
+      root: "backend/"
+      glob: "*.go"
+      run: gofmt -l -w {staged_files}
+      stage_fixed: true
+
+    # Frontend
+    deno-fmt:
+      root: "frontend/"
+      glob: "*.{ts,js,svelte,json,css,html}"
+      run: deno fmt {staged_files}
+      stage_fixed: true
+
+    deno-lint:
+      root: "frontend/"
+      glob: "*.{ts,js,svelte}"
+      run: deno lint {staged_files}
+
+    deno-check:
+      root: "frontend/"
+      glob: "*.{ts,svelte}"
+      run: deno task check
+
+commit-msg:
+  commands:
+    cocogitto:
+      run: cog verify --file {1}
