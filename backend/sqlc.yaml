@@ -1,12 +1,14 @@
 version: "2"
-cloud:
-    organization: ""
-    project: ""
-    hostname: ""
-servers: []
-sql: []
-overrides:
-    go: null
-plugins: []
-rules: []
-options: {}
+sql:
+    - engine: "postgresql"
+      schema: "db/migrations"
+      queries: "db/queries"
+      gen:
+        go:
+          package: "database"
+          out: "internal/database"
+          sql_package: "pgx/v5"
+# overrides:
+#     go: null
+# rules: []
+# options: {}
