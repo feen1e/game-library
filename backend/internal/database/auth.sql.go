@@ -47,47 +47,6 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (C
 	return i, err
 }
 
-const createUser = `-- name: CreateUser :one
-INSERT INTO users (
-    username,
-    email,
-    password_hash,
-    avatar_url
-) VALUES (
-    $1, $2, $3, $4
-)
-RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at
-`
-
-type CreateUserParams struct {
-	Username     string
-	Email        pgtype.Text
-	PasswordHash pgtype.Text
-	AvatarUrl    pgtype.Text
-}
-
-func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
-	row := q.db.QueryRow(ctx, createUser,
-		arg.Username,
-		arg.Email,
-		arg.PasswordHash,
-		arg.AvatarUrl,
-	)
-	var i User
-	err := row.Scan(
-		&i.ID,
-		&i.Username,
-		&i.Email,
-		&i.PasswordHash,
-		&i.AvatarUrl,
-		&i.Bio,
-		&i.Role,
-		&i.CreatedAt,
-		&i.UpdatedAt,
-	)
-	return i, err
-}
-
 const getAccountByProviderUserID = `-- name: GetAccountByProviderUserID :one
 SELECT
     id,
@@ -113,47 +72,6 @@ func (q *Queries) GetAccountByProviderUserID(ctx context.Context, arg GetAccount
 		&i.Provider,
 		&i.ProviderUserID,
 		&i.CreatedAt,
-	)
-	return i, err
-}
-
-const getUserByID = `-- name: GetUserByID :one
-SELECT
-    id,
-    username,
-    email,
-    avatar_url,
-    bio,
-    role,
-    created_at,
-    updated_at
-FROM users
-WHERE id = $1
-`
-
-type GetUserByIDRow struct {
-	ID        pgtype.UUID
-	Username  string
-	Email     pgtype.Text
-	AvatarUrl pgtype.Text
-	Bio       pgtype.Text
-	Role      Role
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
-}
-
-func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error) {
-	row := q.db.QueryRow(ctx, getUserByID, id)
-	var i GetUserByIDRow
-	err := row.Scan(
-		&i.ID,
-		&i.Username,
-		&i.Email,
-		&i.AvatarUrl,
-		&i.Bio,
-		&i.Role,
-		&i.CreatedAt,
-		&i.UpdatedAt,
 	)
 	return i, err
 }

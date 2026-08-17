@@ -26,8 +26,8 @@ CREATE TYPE auth_provider AS ENUM (
 
 CREATE TABLE users (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    username VARCHAR(32) NOT NULL UNIQUE,
-    email VARCHAR(255) UNIQUE,
+    username VARCHAR(32) NOT NULL CHECK (username ~ '^[A-Za-z0-9_-]+$'), -- unique enforced by index
+    email VARCHAR(255) UNIQUE CHECK (email = LOWER(email)),
     password_hash VARCHAR(255),
     avatar_url TEXT,
     bio TEXT DEFAULT '',
@@ -98,6 +98,7 @@ CREATE TABLE followers (
 
 -- indexes -- wip
 
+CREATE UNIQUE INDEX unique_username_lower ON users (LOWER(username));
 CREATE INDEX index_logs_user ON user_logs(user_id);
 CREATE INDEX index_logs_game ON user_logs(game_id);
 CREATE INDEX index_accounts_user ON accounts(user_id);

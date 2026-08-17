@@ -26,6 +26,7 @@ func InitializeProviders() {
 			os.Getenv("GOOGLE_CLIENT_ID"),
 			os.Getenv("GOOGLE_CLIENT_SECRET"),
 			"http://localhost:1323/api/v1/auth/google/callback",
+			"email", "profile",
 		),
 		steam.New(
 			os.Getenv("STEAM_API_KEY"),

@@ -3,6 +3,8 @@ package v1
 import (
 	"errors"
 	"net/http"
+	"net/mail"
+	"strings"
 
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
@@ -63,11 +65,17 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 
 		qtx := h.DB.WithTx(tx)
 
+		var safeEmail string
+		parsed, err := mail.ParseAddress(gothUser.Email)
+		if err == nil {
+			safeEmail = strings.ToLower(parsed.Address)
+		}
+
 		newUser, err := qtx.CreateUser(context, database.CreateUserParams{
-			Username: gothUser.Name, // TODO replace with generating a unique username
+			Username: auth.GenerateUniqueUsername(gothUser.NickName, context, h.DB),
 			Email: pgtype.Text{
-				String: gothUser.Email,
-				Valid:  gothUser.Email != "",
+				String: safeEmail,
+				Valid:  safeEmail != "",
 			},
 			AvatarUrl: pgtype.Text{
 				String: gothUser.AvatarURL,
