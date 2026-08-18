@@ -13,11 +13,13 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/labstack/echo/v5"
 	"github.com/markbates/goth/gothic"
+	"github.com/redis/go-redis/v9"
 )
 
 type AuthHandler struct {
-	DB   *database.Queries
-	Pool *pgxpool.Pool
+	DB          *database.Queries
+	Pool        *pgxpool.Pool
+	RedisClient *redis.Client
 }
 
 // GET /api/v1/auth/:provider
@@ -108,7 +110,7 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 		return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
 	}
 
-	err = auth.SetJWTCookie(c, userID)
+	err = auth.CreateSession(c, h.RedisClient, userID)
 	if err != nil {
 		c.Logger().Error("Failed to set cookie", "error", err)
 		return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=session_failed")
@@ -116,3 +118,7 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 
 	return c.Redirect(http.StatusFound, "http://localhost:5173/")
 }
+
+// POST /api/v1/auth/register
+// POST /api/v1/auth/login
+// POST /api/v1/auth/logout

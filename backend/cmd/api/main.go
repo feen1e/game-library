@@ -13,6 +13,7 @@ import (
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
+	"github.com/redis/go-redis/v9"
 )
 
 func main() {
@@ -24,6 +25,7 @@ func main() {
 
 	context := context.Background()
 
+	// initialize database
 	databaseURL := os.Getenv("DATABASE_URL")
 	pool, err := pgxpool.New(context, databaseURL)
 	if err != nil {
@@ -38,8 +40,30 @@ func main() {
 		return
 	}
 
-	auth.InitializeProviders()
 	dbQueries := database.New(pool)
+
+	// initialzie redis
+	redisAddress := os.Getenv("REDIS_ADDRESS")
+	redisClient := redis.NewClient(&redis.Options{
+		Addr: redisAddress,
+		DB:   0,
+	})
+
+	defer func() {
+		err := redisClient.Close()
+		if err != nil {
+			log.Printf("Error closing Redis client: %v", err)
+		}
+	}()
+
+	err = redisClient.Ping(context).Err()
+	if err != nil {
+		log.Fatalf("Redis unreachable: %v", err)
+		return
+	}
+
+	// initialize auth provider and echo
+	auth.InitializeProviders()
 
 	e := echo.New()
 
@@ -60,8 +84,9 @@ func main() {
 	})
 
 	authHandler := &v1.AuthHandler{
-		Pool: pool,
-		DB:   dbQueries,
+		Pool:        pool,
+		DB:          dbQueries,
+		RedisClient: redisClient,
 	}
 
 	v1api := e.Group("/api/v1")
