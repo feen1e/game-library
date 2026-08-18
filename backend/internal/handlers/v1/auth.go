@@ -5,7 +5,9 @@ import (
 	"net/http"
 	"net/mail"
 	"strings"
+	"time"
 
+	"github.com/alexedwards/argon2id"
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
 	"github.com/jackc/pgx/v5"
@@ -22,8 +24,16 @@ type AuthHandler struct {
 	RedisClient *redis.Client
 }
 
+var argonParams = argon2id.Params{ // https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id
+	Memory:      19 * 1024,
+	Iterations:  2,
+	Parallelism: 1,
+	SaltLength:  16,
+	KeyLength:   32,
+}
+
 // GET /api/v1/auth/:provider
-func (h *AuthHandler) Login(c *echo.Context) error {
+func (h *AuthHandler) SocialLogin(c *echo.Context) error {
 	auth.InjectProvider(c)
 	gothic.BeginAuthHandler(c.Response(), c.Request())
 	return nil
@@ -75,10 +85,7 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 
 		newUser, err := qtx.CreateUser(context, database.CreateUserParams{
 			Username: auth.GenerateUniqueUsername(gothUser.NickName, context, h.DB),
-			Email: pgtype.Text{
-				String: safeEmail,
-				Valid:  safeEmail != "",
-			},
+			Email:    safeEmail,
 			AvatarUrl: pgtype.Text{
 				String: gothUser.AvatarURL,
 				Valid:  gothUser.AvatarURL != "",
@@ -120,5 +127,114 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 }
 
 // POST /api/v1/auth/register
+func (h *AuthHandler) Register(c *echo.Context) error {
+	var request RegisterRequest
+
+	if err := c.Bind(&request); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+
+	if err := c.Validate(&request); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid request parameters"})
+	}
+
+	hash, err := argon2id.CreateHash(request.Password, &argonParams)
+	if err != nil {
+		c.Logger().Error("Failed to hash password", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	context := c.Request().Context()
+	safeEmail := strings.ToLower(request.Email)
+
+	newUser, err := h.DB.CreateUser(context, database.CreateUserParams{
+		Username: request.Username,
+		Email:    safeEmail,
+		PasswordHash: pgtype.Text{
+			String: hash,
+			Valid:  true,
+		},
+	})
+
+	if err != nil {
+		c.Logger().Error("Failed to insert user", "error", err)
+		return c.JSON(http.StatusConflict, map[string]string{"error": "Username or email already in use"})
+	}
+
+	if err := auth.CreateSession(c, h.RedisClient, newUser.ID); err != nil {
+		c.Logger().Error("Failed to create post-registration session", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Account created, but failed to log in"})
+	}
+
+	return c.JSON(http.StatusCreated, map[string]string{"message": "Registration successful"})
+}
+
 // POST /api/v1/auth/login
+func (h *AuthHandler) Login(c *echo.Context) error {
+	var request LoginRequest
+
+	if err := c.Bind(&request); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+
+	if err := c.Validate(&request); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid request parameters"})
+	}
+
+	context := c.Request().Context()
+
+	user, err := h.DB.GetUserByIdentifier(context, request.Identifier)
+	if err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Invalid credentials"})
+		}
+		c.Logger().Error("Database error during login", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if !user.PasswordHash.Valid {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Please log in with Google or Steam"})
+	}
+
+	match, err := argon2id.ComparePasswordAndHash(request.Password, user.PasswordHash.String)
+	if err != nil {
+		c.Logger().Error("Argon2id comparison error", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if !match {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Invalid credentials"})
+	}
+
+	if err := auth.CreateSession(c, h.RedisClient, user.ID); err != nil {
+		c.Logger().Error("Failed to create session on login", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to create session"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Login successful"})
+}
+
 // POST /api/v1/auth/logout
+func (h *AuthHandler) Logout(c *echo.Context) error {
+	cookie, err := c.Cookie("session_id")
+	if err == nil && cookie.Value != "" {
+		context := c.Request().Context()
+		redisKey := "session:" + cookie.Value
+		err := h.RedisClient.Del(context, redisKey).Err()
+		if err != nil {
+			c.Logger().Error("Failed to delete session from Redis", "error", err)
+		}
+	}
+
+	c.SetCookie(&http.Cookie{
+		Name:     "session_id",
+		Value:    "",
+		Path:     "/",
+		Expires:  time.Unix(0, 0),
+		HttpOnly: true,
+		Secure:   true,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Logout successful"})
+}

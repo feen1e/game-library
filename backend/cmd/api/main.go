@@ -9,12 +9,21 @@ import (
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
+	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 	"github.com/redis/go-redis/v9"
 )
+
+type RequestValidator struct {
+	validator *validator.Validate
+}
+
+func (rv RequestValidator) Validate(i interface{}) error {
+	return rv.validator.Struct(i)
+}
 
 func main() {
 	err := godotenv.Load()
@@ -66,6 +75,7 @@ func main() {
 	auth.InitializeProviders()
 
 	e := echo.New()
+	e.Validator = &RequestValidator{validator: validator.New()}
 
 	e.Use(middleware.RequestLogger())
 	e.Use(middleware.Recover())
@@ -90,8 +100,11 @@ func main() {
 	}
 
 	v1api := e.Group("/api/v1")
-	v1api.GET("/auth/:provider", authHandler.Login)
+	v1api.GET("/auth/:provider", authHandler.SocialLogin)
 	v1api.GET("/auth/:provider/callback", authHandler.Callback)
+	v1api.POST("/auth/register", authHandler.Register)
+	v1api.POST("/auth/login", authHandler.Login)
+	v1api.POST("/auth/logout", authHandler.Logout)
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)

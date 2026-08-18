@@ -5,14 +5,23 @@ INSERT INTO users (
     password_hash,
     avatar_url
 ) VALUES (
-    $1, $2, $3, $4
+    sqlc.arg(username),
+    LOWER(sqlc.arg(email)),
+    sqlc.arg(password_hash),
+    sqlc.arg(avatar_url)
 )
 RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at;
 
 -- name: GetUserByUsername :one
-SELECT id, username, avatar_url, bio, role, created_at
+SELECT
+    id,
+    username,
+    avatar_url,
+    bio,
+    role,
+    created_at
 FROM users
-WHERE LOWER(username) = LOWER($1);
+WHERE LOWER(username) = LOWER(sqlc.arg(username));
 
 -- name: GetUserByID :one
 SELECT
@@ -25,4 +34,14 @@ SELECT
     created_at,
     updated_at
 FROM users
-WHERE id = $1;
+WHERE id = sqlc.arg(user_id);
+
+-- name: GetUserByIdentifier :one
+SELECT
+    id,
+    username,
+    email,
+    password_hash,
+    role
+FROM users
+WHERE LOWER(username) = LOWER(sqlc.arg(identifier)) OR LOWER(email) = LOWER(sqlc.arg(identifier));

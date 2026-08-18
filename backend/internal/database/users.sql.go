@@ -18,14 +18,17 @@ INSERT INTO users (
     password_hash,
     avatar_url
 ) VALUES (
-    $1, $2, $3, $4
+    $1,
+    LOWER($2),
+    $3,
+    $4
 )
 RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at
 `
 
 type CreateUserParams struct {
 	Username     string
-	Email        pgtype.Text
+	Email        string
 	PasswordHash pgtype.Text
 	AvatarUrl    pgtype.Text
 }
@@ -77,8 +80,8 @@ type GetUserByIDRow struct {
 	UpdatedAt pgtype.Timestamptz
 }
 
-func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDRow, error) {
-	row := q.db.QueryRow(ctx, getUserByID, id)
+func (q *Queries) GetUserByID(ctx context.Context, userID pgtype.UUID) (GetUserByIDRow, error) {
+	row := q.db.QueryRow(ctx, getUserByID, userID)
 	var i GetUserByIDRow
 	err := row.Scan(
 		&i.ID,
@@ -93,8 +96,46 @@ func (q *Queries) GetUserByID(ctx context.Context, id pgtype.UUID) (GetUserByIDR
 	return i, err
 }
 
+const getUserByIdentifier = `-- name: GetUserByIdentifier :one
+SELECT
+    id,
+    username,
+    email,
+    password_hash,
+    role
+FROM users
+WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)
+`
+
+type GetUserByIdentifierRow struct {
+	ID           pgtype.UUID
+	Username     string
+	Email        pgtype.Text
+	PasswordHash pgtype.Text
+	Role         Role
+}
+
+func (q *Queries) GetUserByIdentifier(ctx context.Context, identifier string) (GetUserByIdentifierRow, error) {
+	row := q.db.QueryRow(ctx, getUserByIdentifier, identifier)
+	var i GetUserByIdentifierRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+	)
+	return i, err
+}
+
 const getUserByUsername = `-- name: GetUserByUsername :one
-SELECT id, username, avatar_url, bio, role, created_at
+SELECT
+    id,
+    username,
+    avatar_url,
+    bio,
+    role,
+    created_at
 FROM users
 WHERE LOWER(username) = LOWER($1)
 `
@@ -108,8 +149,8 @@ type GetUserByUsernameRow struct {
 	CreatedAt pgtype.Timestamptz
 }
 
-func (q *Queries) GetUserByUsername(ctx context.Context, lower string) (GetUserByUsernameRow, error) {
-	row := q.db.QueryRow(ctx, getUserByUsername, lower)
+func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {
+	row := q.db.QueryRow(ctx, getUserByUsername, username)
 	var i GetUserByUsernameRow
 	err := row.Scan(
 		&i.ID,
