@@ -43,7 +43,7 @@ jobs:
         image: postgres:18-alpine
         env:
           POSTGRES_USER: user
-          POSTHRES_PASSWORD: password
+          POSTGRES_PASSWORD: password
           POSTGRES_DB: game_library_test_db
         ports:
           - 5432:5432
