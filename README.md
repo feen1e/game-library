@@ -10,7 +10,7 @@ Run go backend (available at http://localhost:1323/)
 
 ```
 cd backend
-go run main.go
+go run cmd/api/main.go
 ```
 
 Run sveltekit frontend (avaialble at http://localhost:5173/)
