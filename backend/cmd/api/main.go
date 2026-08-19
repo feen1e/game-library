@@ -8,12 +8,14 @@ import (
 
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
+	"github.com/feen1e/game-library/backend/internal/handlers/middleware"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
+	"github.com/feen1e/game-library/backend/internal/validators"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v5"
-	"github.com/labstack/echo/v5/middleware"
+	echoMiddleware "github.com/labstack/echo/v5/middleware"
 	"github.com/redis/go-redis/v9"
 )
 
@@ -21,7 +23,7 @@ type RequestValidator struct {
 	validator *validator.Validate
 }
 
-func (rv RequestValidator) Validate(i interface{}) error {
+func (rv RequestValidator) Validate(i any) error {
 	return rv.validator.Struct(i)
 }
 
@@ -75,29 +77,38 @@ func main() {
 	auth.InitializeProviders()
 
 	e := echo.New()
-	e.Validator = &RequestValidator{validator: validator.New()}
 
-	e.Use(middleware.RequestLogger())
-	e.Use(middleware.Recover())
-	e.Use(middleware.CORSWithConfig(middleware.CORSConfig{
+	v := validator.New()
+	err = v.RegisterValidation("username", validators.ValidateUsername)
+	if err != nil {
+		log.Fatalf("Failed to register custom validator: %v", err)
+	}
+
+	e.Validator = &RequestValidator{validator: v}
+
+	e.Use(echoMiddleware.RequestLogger())
+	e.Use(echoMiddleware.Recover())
+	e.Use(echoMiddleware.CORSWithConfig(echoMiddleware.CORSConfig{
 		AllowOrigins:     []string{"http://localhost:5173"},
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
 		AllowCredentials: true,
 	}))
-
-	e.GET("/", func(c *echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
-	})
-
-	e.GET("/health", func(c *echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
-	})
 
 	authHandler := &v1.AuthHandler{
 		Pool:        pool,
 		DB:          dbQueries,
 		RedisClient: redisClient,
 	}
+
+	authMiddleware := middleware.RequireAuth(redisClient)
+
+	e.GET("/", func(c *echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
+	}, authMiddleware) // middleware test
+
+	e.GET("/health", func(c *echo.Context) error {
+		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
+	})
 
 	v1api := e.Group("/api/v1")
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
