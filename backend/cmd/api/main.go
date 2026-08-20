@@ -10,6 +10,7 @@ import (
 	"github.com/feen1e/game-library/backend/internal/database"
 	"github.com/feen1e/game-library/backend/internal/handlers/middleware"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
+	"github.com/feen1e/game-library/backend/internal/igdb"
 	"github.com/feen1e/game-library/backend/internal/validators"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,7 +74,11 @@ func main() {
 		return
 	}
 
-	// initialize auth provider and echo
+	// initialize igdb, auth provider and echo
+	igdbClientID := os.Getenv("IGDB_CLIENT_ID")
+	igdbClientSecret := os.Getenv("IGDB_CLIENT_SECRET")
+	igdbClient := igdb.NewClient(redisClient, igdbClientID, igdbClientSecret)
+
 	auth.InitializeProviders()
 
 	e := echo.New()
