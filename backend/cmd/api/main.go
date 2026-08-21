@@ -105,6 +105,12 @@ func main() {
 		RedisClient: redisClient,
 	}
 
+	gameHandler := &v1.GameHandler{
+		DB:          dbQueries,
+		RedisClient: redisClient,
+		IGDB:        igdbClient,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -116,11 +122,17 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
+
+	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
 	v1api.GET("/auth/:provider/callback", authHandler.Callback)
 	v1api.POST("/auth/register", authHandler.Register)
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
+
+	// games
+	v1api.GET("/games/search", gameHandler.Search)
+	v1api.GET("/games/:game_id", gameHandler.GetDetails)
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
