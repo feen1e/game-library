@@ -28,10 +28,14 @@ func NewClient(redisClient *redis.Client, igdbClientID string, igdbClientSecret 
 	}
 }
 
+func (c *Client) SetHttpClientTransport(t http.RoundTripper) {
+	c.httpClient.Transport = t
+}
+
 func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 	redisKey := "igdb:access_token"
 	token, err := c.redisClient.Get(ctx, redisKey).Result()
-	if err == nil && token == "" {
+	if err == nil && token != "" {
 		return token, nil
 	}
 
