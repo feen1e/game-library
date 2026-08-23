@@ -10,6 +10,7 @@ import (
 	"github.com/feen1e/game-library/backend/internal/database"
 	"github.com/feen1e/game-library/backend/internal/handlers/middleware"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
+	"github.com/feen1e/game-library/backend/internal/igdb"
 	"github.com/feen1e/game-library/backend/internal/validators"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -73,7 +74,11 @@ func main() {
 		return
 	}
 
-	// initialize auth provider and echo
+	// initialize igdb, auth provider and echo
+	igdbClientID := os.Getenv("IGDB_CLIENT_ID")
+	igdbClientSecret := os.Getenv("IGDB_CLIENT_SECRET")
+	igdbClient := igdb.NewClient(redisClient, igdbClientID, igdbClientSecret)
+
 	auth.InitializeProviders()
 
 	e := echo.New()
@@ -100,6 +105,12 @@ func main() {
 		RedisClient: redisClient,
 	}
 
+	gameHandler := &v1.GameHandler{
+		DB:          dbQueries,
+		RedisClient: redisClient,
+		IGDB:        igdbClient,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -111,11 +122,17 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
+
+	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
 	v1api.GET("/auth/:provider/callback", authHandler.Callback)
 	v1api.POST("/auth/register", authHandler.Register)
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
+
+	// games
+	v1api.GET("/games/search", gameHandler.Search)
+	v1api.GET("/games/:game_id", gameHandler.GetDetails)
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
