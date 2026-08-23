@@ -116,7 +116,7 @@ func TestGameHandler_Search(t *testing.T) {
 	})
 
 	t.Run("Returns bad request on empty query", func(t *testing.T) {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/games/search?q= ", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/games/search?q=%20", nil)
 		rec := httptest.NewRecorder()
 		c := env.Echo.NewContext(req, rec)
 
