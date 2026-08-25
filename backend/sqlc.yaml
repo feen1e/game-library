@@ -8,6 +8,7 @@ sql:
           package: "database"
           out: "internal/database"
           sql_package: "pgx/v5"
+          emit_json_tags: true
 # overrides:
 #     go: null
 # rules: []

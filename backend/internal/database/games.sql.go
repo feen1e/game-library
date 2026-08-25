@@ -36,9 +36,9 @@ SET title = EXCLUDED.title,
 `
 
 type UpsertGameParams struct {
-	ID      int64
-	Title   string
-	CoverID pgtype.Text
+	ID      int64       `json:"id"`
+	Title   string      `json:"title"`
+	CoverID pgtype.Text `json:"cover_id"`
 }
 
 func (q *Queries) UpsertGame(ctx context.Context, arg UpsertGameParams) error {

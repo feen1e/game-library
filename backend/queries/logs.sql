@@ -27,3 +27,10 @@ RETURNING *;
 -- name: DeleteUserLog :exec
 DELETE FROM user_logs
 WHERE user_id = sqlc.arg(user_id) AND game_id = sqlc.arg(game_id);
+
+-- name: LogExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_logs
+    WHERE user_id = sqlc.arg(user_id) AND game_id = sqlc.arg(game_id)
+);

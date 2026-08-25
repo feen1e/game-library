@@ -17,13 +17,33 @@ WHERE user_id = $1 AND game_id = $2
 `
 
 type DeleteUserLogParams struct {
-	UserID pgtype.UUID
-	GameID int64
+	UserID pgtype.UUID `json:"user_id"`
+	GameID int64       `json:"game_id"`
 }
 
 func (q *Queries) DeleteUserLog(ctx context.Context, arg DeleteUserLogParams) error {
 	_, err := q.db.Exec(ctx, deleteUserLog, arg.UserID, arg.GameID)
 	return err
+}
+
+const logExists = `-- name: LogExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_logs
+    WHERE user_id = $1 AND game_id = $2
+)
+`
+
+type LogExistsParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	GameID int64       `json:"game_id"`
+}
+
+func (q *Queries) LogExists(ctx context.Context, arg LogExistsParams) (bool, error) {
+	row := q.db.QueryRow(ctx, logExists, arg.UserID, arg.GameID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
 }
 
 const upsertUserLog = `-- name: UpsertUserLog :one
@@ -54,13 +74,13 @@ RETURNING id, user_id, game_id, status, rating, review, playtime, contains_spoil
 `
 
 type UpsertUserLogParams struct {
-	UserID          pgtype.UUID
-	GameID          int64
-	Status          LogStatus
-	Rating          pgtype.Int2
-	Review          pgtype.Text
-	Playtime        pgtype.Numeric
-	ContainsSpoiler bool
+	UserID          pgtype.UUID    `json:"user_id"`
+	GameID          int64          `json:"game_id"`
+	Status          LogStatus      `json:"status"`
+	Rating          pgtype.Int2    `json:"rating"`
+	Review          pgtype.Text    `json:"review"`
+	Playtime        pgtype.Numeric `json:"playtime"`
+	ContainsSpoiler bool           `json:"contains_spoiler"`
 }
 
 func (q *Queries) UpsertUserLog(ctx context.Context, arg UpsertUserLogParams) (UserLog, error) {

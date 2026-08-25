@@ -23,16 +23,16 @@ RETURNING id, user_id, provider, provider_user_id
 `
 
 type CreateAccountParams struct {
-	UserID         pgtype.UUID
-	Provider       AuthProvider
-	ProviderUserID string
+	UserID         pgtype.UUID  `json:"user_id"`
+	Provider       AuthProvider `json:"provider"`
+	ProviderUserID string       `json:"provider_user_id"`
 }
 
 type CreateAccountRow struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Provider       AuthProvider
-	ProviderUserID string
+	ID             pgtype.UUID  `json:"id"`
+	UserID         pgtype.UUID  `json:"user_id"`
+	Provider       AuthProvider `json:"provider"`
+	ProviderUserID string       `json:"provider_user_id"`
 }
 
 func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (CreateAccountRow, error) {
@@ -59,8 +59,8 @@ WHERE provider = $1 AND provider_user_id = $2
 `
 
 type GetAccountByProviderUserIDParams struct {
-	Provider       AuthProvider
-	ProviderUserID string
+	Provider       AuthProvider `json:"provider"`
+	ProviderUserID string       `json:"provider_user_id"`
 }
 
 func (q *Queries) GetAccountByProviderUserID(ctx context.Context, arg GetAccountByProviderUserIDParams) (Account, error) {
@@ -92,19 +92,19 @@ WHERE a.provider = $1 AND a.provider_user_id = $2
 `
 
 type GetUserByProviderAccountParams struct {
-	Provider       AuthProvider
-	ProviderUserID string
+	Provider       AuthProvider `json:"provider"`
+	ProviderUserID string       `json:"provider_user_id"`
 }
 
 type GetUserByProviderAccountRow struct {
-	ID        pgtype.UUID
-	Username  string
-	Email     pgtype.Text
-	AvatarUrl pgtype.Text
-	Bio       pgtype.Text
-	Role      Role
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID        pgtype.UUID        `json:"id"`
+	Username  string             `json:"username"`
+	Email     pgtype.Text        `json:"email"`
+	AvatarUrl pgtype.Text        `json:"avatar_url"`
+	Bio       pgtype.Text        `json:"bio"`
+	Role      Role               `json:"role"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) GetUserByProviderAccount(ctx context.Context, arg GetUserByProviderAccountParams) (GetUserByProviderAccountRow, error) {

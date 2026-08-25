@@ -90,6 +90,17 @@ func (h *LogHandler) DeleteLog(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+	exists, err := h.DB.LogExists(ctx, database.LogExistsParams{
+		UserID: userUUID,
+		GameID: gameID,
+	})
+	if !exists {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "Log not found"})
+	}
+	if err != nil {
+		c.Logger().Error("Failed to check if log exists", "error", err)
+	}
+
 	err = h.DB.DeleteUserLog(ctx, database.DeleteUserLogParams{
 		UserID: userUUID,
 		GameID: gameID,
