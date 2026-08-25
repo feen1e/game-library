@@ -23,20 +23,39 @@ type GameHandler struct {
 	IGDB        *igdb.Client
 }
 
-// GET /api/v1/games/search?q=
+// GET /api/v1/games/search?q=game-name&limit=20&page=1
 func (h *GameHandler) Search(c *echo.Context) error {
 	searchQuery := c.QueryParam("q")
 	if strings.TrimSpace(searchQuery) == "" {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Search query cannot be empty"})
+	}
+	searchQuery = strings.ReplaceAll(searchQuery, `"`, `\"`)
+
+	var limit uint64 = 20
+	if searchLimit := strings.TrimSpace(c.QueryParam("limit")); searchLimit != "" {
+		convLimit, err := strconv.ParseUint(searchLimit, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Limit must be a number"})
+		}
+		limit = max(20, min(100, convLimit))
+	}
+	var page uint64 = 1
+	if searchPage := strings.TrimSpace(c.QueryParam("page")); searchPage != "" {
+		convPage, err := strconv.ParseUint(searchPage, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Page must be a number"})
+		}
+		page = max(1, convPage)
 	}
 
 	// Building apicalypse query
 	igdbQuery := fmt.Sprintf(`
 		search "%s";
 		fields id, name, cover.image_id, first_release_date;
-		where cover != null & game_type = 0;
-		limit 20;
-	`, searchQuery)
+		where cover != null & game_type = (0, 8, 9) & version_parent = null;
+		limit %d;
+		offset %d;
+	`, searchQuery, limit, limit*(page-1))
 
 	ctx := c.Request().Context()
 
