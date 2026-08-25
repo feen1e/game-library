@@ -111,6 +111,10 @@ func main() {
 		IGDB:        igdbClient,
 	}
 
+	logHandler := &v1.LogHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -122,6 +126,7 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
+	v1private := e.Group("/api/v1/me", authMiddleware)
 
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
@@ -133,6 +138,10 @@ func main() {
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
+
+	// logs
+	v1private.POST("/logs", logHandler.UpsertLog)
+	v1private.DELETE("/logs/:game_id", logHandler.DeleteLog)
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
