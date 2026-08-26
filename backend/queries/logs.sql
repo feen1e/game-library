@@ -1,0 +1,36 @@
+-- name: UpsertUserLog :one
+INSERT INTO user_logs(
+    user_id,
+    game_id,
+    status,
+    rating,
+    review,
+    playtime,
+    contains_spoiler
+) VALUES (
+    sqlc.arg(user_id),
+    sqlc.arg(game_id),
+    sqlc.arg(status),
+    sqlc.arg(rating),
+    sqlc.arg(review),
+    sqlc.arg(playtime),
+    sqlc.arg(contains_spoiler)
+) ON CONFLICT (user_id, game_id) DO UPDATE
+SET status = EXCLUDED.status,
+    rating = EXCLUDED.rating,
+    review = EXCLUDED.review,
+    playtime = EXCLUDED.playtime,
+    contains_spoiler = EXCLUDED.contains_spoiler,
+    updated_at = NOW()
+RETURNING *;
+
+-- name: DeleteUserLog :exec
+DELETE FROM user_logs
+WHERE user_id = sqlc.arg(user_id) AND game_id = sqlc.arg(game_id);
+
+-- name: LogExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM user_logs
+    WHERE user_id = sqlc.arg(user_id) AND game_id = sqlc.arg(game_id)
+);

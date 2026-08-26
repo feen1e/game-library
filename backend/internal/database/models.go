@@ -32,8 +32,8 @@ func (e *AuthProvider) Scan(src interface{}) error {
 }
 
 type NullAuthProvider struct {
-	AuthProvider AuthProvider
-	Valid        bool // Valid is true if AuthProvider is not NULL
+	AuthProvider AuthProvider `json:"auth_provider"`
+	Valid        bool         `json:"valid"` // Valid is true if AuthProvider is not NULL
 }
 
 // Scan implements the Scanner interface.
@@ -80,8 +80,8 @@ func (e *LogStatus) Scan(src interface{}) error {
 }
 
 type NullLogStatus struct {
-	LogStatus LogStatus
-	Valid     bool // Valid is true if LogStatus is not NULL
+	LogStatus LogStatus `json:"log_status"`
+	Valid     bool      `json:"valid"` // Valid is true if LogStatus is not NULL
 }
 
 // Scan implements the Scanner interface.
@@ -122,8 +122,8 @@ func (e *Role) Scan(src interface{}) error {
 }
 
 type NullRole struct {
-	Role  Role
-	Valid bool // Valid is true if Role is not NULL
+	Role  Role `json:"role"`
+	Valid bool `json:"valid"` // Valid is true if Role is not NULL
 }
 
 // Scan implements the Scanner interface.
@@ -145,64 +145,64 @@ func (ns NullRole) Value() (driver.Value, error) {
 }
 
 type Account struct {
-	ID             pgtype.UUID
-	UserID         pgtype.UUID
-	Provider       AuthProvider
-	ProviderUserID string
-	CreatedAt      pgtype.Timestamptz
+	ID             pgtype.UUID        `json:"id"`
+	UserID         pgtype.UUID        `json:"user_id"`
+	Provider       AuthProvider       `json:"provider"`
+	ProviderUserID string             `json:"provider_user_id"`
+	CreatedAt      pgtype.Timestamptz `json:"created_at"`
 }
 
 type Follower struct {
-	FollowerID  pgtype.UUID
-	FollowingID pgtype.UUID
-	CreatedAt   pgtype.Timestamptz
+	FollowerID  pgtype.UUID        `json:"follower_id"`
+	FollowingID pgtype.UUID        `json:"following_id"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
 }
 
 type Game struct {
-	ID        int64
-	Title     string
-	CoverID   pgtype.Text
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID        int64              `json:"id"`
+	Title     string             `json:"title"`
+	CoverID   pgtype.Text        `json:"cover_id"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 type List struct {
-	ID          pgtype.UUID
-	UserID      pgtype.UUID
-	Title       string
-	Description pgtype.Text
-	CreatedAt   pgtype.Timestamptz
-	UpdatedAt   pgtype.Timestamptz
+	ID          pgtype.UUID        `json:"id"`
+	UserID      pgtype.UUID        `json:"user_id"`
+	Title       string             `json:"title"`
+	Description pgtype.Text        `json:"description"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
 }
 
 type ListGame struct {
-	ListID     pgtype.UUID
-	GameID     int64
-	OrderIndex int32
-	CreatedAt  pgtype.Timestamptz
+	ListID     pgtype.UUID        `json:"list_id"`
+	GameID     int64              `json:"game_id"`
+	OrderIndex int32              `json:"order_index"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
 type User struct {
-	ID           pgtype.UUID
-	Username     string
-	Email        pgtype.Text
-	PasswordHash pgtype.Text
-	AvatarUrl    pgtype.Text
-	Bio          pgtype.Text
-	Role         Role
-	CreatedAt    pgtype.Timestamptz
-	UpdatedAt    pgtype.Timestamptz
+	ID           pgtype.UUID        `json:"id"`
+	Username     string             `json:"username"`
+	Email        pgtype.Text        `json:"email"`
+	PasswordHash pgtype.Text        `json:"password_hash"`
+	AvatarUrl    pgtype.Text        `json:"avatar_url"`
+	Bio          pgtype.Text        `json:"bio"`
+	Role         Role               `json:"role"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
 }
 
 type UserLog struct {
-	ID              pgtype.UUID
-	UserID          pgtype.UUID
-	GameID          int64
-	Status          LogStatus
-	Rating          pgtype.Int2
-	Review          pgtype.Text
-	Playtime        pgtype.Numeric
-	ContainsSpoiler bool
-	CreatedAt       pgtype.Timestamptz
-	UpdatedAt       pgtype.Timestamptz
+	ID              pgtype.UUID        `json:"id"`
+	UserID          pgtype.UUID        `json:"user_id"`
+	GameID          int64              `json:"game_id"`
+	Status          LogStatus          `json:"status"`
+	Rating          pgtype.Int2        `json:"rating"`
+	Review          pgtype.Text        `json:"review"`
+	Playtime        pgtype.Numeric     `json:"playtime"`
+	ContainsSpoiler bool               `json:"contains_spoiler"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
 }

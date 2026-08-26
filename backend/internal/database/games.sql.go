@@ -11,6 +11,21 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
+const gameExists = `-- name: GameExists :one
+SELECT EXISTS (
+    SELECT 1
+    FROM games
+    WHERE id = $1
+)
+`
+
+func (q *Queries) GameExists(ctx context.Context, gameID int64) (bool, error) {
+	row := q.db.QueryRow(ctx, gameExists, gameID)
+	var exists bool
+	err := row.Scan(&exists)
+	return exists, err
+}
+
 const upsertGame = `-- name: UpsertGame :exec
 INSERT INTO games (id, title, cover_id)
 VALUES ($1, $2, $3)
@@ -21,9 +36,9 @@ SET title = EXCLUDED.title,
 `
 
 type UpsertGameParams struct {
-	ID      int64
-	Title   string
-	CoverID pgtype.Text
+	ID      int64       `json:"id"`
+	Title   string      `json:"title"`
+	CoverID pgtype.Text `json:"cover_id"`
 }
 
 func (q *Queries) UpsertGame(ctx context.Context, arg UpsertGameParams) error {

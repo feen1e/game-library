@@ -27,10 +27,10 @@ RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at,
 `
 
 type CreateUserParams struct {
-	Username     string
-	Email        string
-	PasswordHash pgtype.Text
-	AvatarUrl    pgtype.Text
+	Username     string      `json:"username"`
+	Email        string      `json:"email"`
+	PasswordHash pgtype.Text `json:"password_hash"`
+	AvatarUrl    pgtype.Text `json:"avatar_url"`
 }
 
 func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, error) {
@@ -70,14 +70,14 @@ WHERE id = $1
 `
 
 type GetUserByIDRow struct {
-	ID        pgtype.UUID
-	Username  string
-	Email     pgtype.Text
-	AvatarUrl pgtype.Text
-	Bio       pgtype.Text
-	Role      Role
-	CreatedAt pgtype.Timestamptz
-	UpdatedAt pgtype.Timestamptz
+	ID        pgtype.UUID        `json:"id"`
+	Username  string             `json:"username"`
+	Email     pgtype.Text        `json:"email"`
+	AvatarUrl pgtype.Text        `json:"avatar_url"`
+	Bio       pgtype.Text        `json:"bio"`
+	Role      Role               `json:"role"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
 func (q *Queries) GetUserByID(ctx context.Context, userID pgtype.UUID) (GetUserByIDRow, error) {
@@ -108,11 +108,11 @@ WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)
 `
 
 type GetUserByIdentifierRow struct {
-	ID           pgtype.UUID
-	Username     string
-	Email        pgtype.Text
-	PasswordHash pgtype.Text
-	Role         Role
+	ID           pgtype.UUID `json:"id"`
+	Username     string      `json:"username"`
+	Email        pgtype.Text `json:"email"`
+	PasswordHash pgtype.Text `json:"password_hash"`
+	Role         Role        `json:"role"`
 }
 
 func (q *Queries) GetUserByIdentifier(ctx context.Context, identifier string) (GetUserByIdentifierRow, error) {
@@ -141,12 +141,12 @@ WHERE LOWER(username) = LOWER($1)
 `
 
 type GetUserByUsernameRow struct {
-	ID        pgtype.UUID
-	Username  string
-	AvatarUrl pgtype.Text
-	Bio       pgtype.Text
-	Role      Role
-	CreatedAt pgtype.Timestamptz
+	ID        pgtype.UUID        `json:"id"`
+	Username  string             `json:"username"`
+	AvatarUrl pgtype.Text        `json:"avatar_url"`
+	Bio       pgtype.Text        `json:"bio"`
+	Role      Role               `json:"role"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
 }
 
 func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUserByUsernameRow, error) {

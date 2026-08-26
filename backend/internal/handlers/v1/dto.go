@@ -10,3 +10,12 @@ type LoginRequest struct {
 	Identifier string `json:"identifier" validate:"required,min=3,username|email"`
 	Password   string `json:"password" validate:"required"`
 }
+
+type CreateLogRequest struct {
+	GameID          int64   `json:"game_id" validate:"required"`
+	Status          string  `json:"status" validate:"required,oneof=backlog playing played completed retired shelved dropped wishlist"`
+	Rating          *int16  `json:"rating,omitempty" validate:"omitempty,min=1,max=10"`
+	Review          *string `json:"review,omitempty"`
+	Playtime        *string `json:"playtime,omitempty"`
+	ContainsSpoiler bool    `json:"contains_spoiler"`
+}
