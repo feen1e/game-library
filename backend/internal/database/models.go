@@ -159,11 +159,12 @@ type Follower struct {
 }
 
 type Game struct {
-	ID        int64              `json:"id"`
-	Title     string             `json:"title"`
-	CoverID   pgtype.Text        `json:"cover_id"`
-	CreatedAt pgtype.Timestamptz `json:"created_at"`
-	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+	ID         int64              `json:"id"`
+	Title      string             `json:"title"`
+	CoverID    pgtype.Text        `json:"cover_id"`
+	SteamAppID pgtype.Int8        `json:"steam_app_id"`
+	CreatedAt  pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
 type List struct {

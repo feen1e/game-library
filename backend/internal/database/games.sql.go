@@ -26,22 +26,60 @@ func (q *Queries) GameExists(ctx context.Context, gameID int64) (bool, error) {
 	return exists, err
 }
 
+const getGamesBySteamIDs = `-- name: GetGamesBySteamIDs :many
+SELECT id, steam_app_id
+FROM games
+WHERE steam_app_id = ANY($1::bigint[])
+`
+
+type GetGamesBySteamIDsRow struct {
+	ID         int64       `json:"id"`
+	SteamAppID pgtype.Int8 `json:"steam_app_id"`
+}
+
+func (q *Queries) GetGamesBySteamIDs(ctx context.Context, steamAppIds []int64) ([]GetGamesBySteamIDsRow, error) {
+	rows, err := q.db.Query(ctx, getGamesBySteamIDs, steamAppIds)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetGamesBySteamIDsRow
+	for rows.Next() {
+		var i GetGamesBySteamIDsRow
+		if err := rows.Scan(&i.ID, &i.SteamAppID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const upsertGame = `-- name: UpsertGame :exec
-INSERT INTO games (id, title, cover_id)
-VALUES ($1, $2, $3)
+INSERT INTO games (id, title, cover_id, steam_app_id)
+VALUES ($1, $2, $3, $4)
 ON CONFLICT (id) DO UPDATE
 SET title = EXCLUDED.title,
     cover_id = EXCLUDED.cover_id,
+    steam_app_id = COALESCE(games.steam_app_id, EXCLUDED.steam_app_id),
     updated_at = NOW()
 `
 
 type UpsertGameParams struct {
-	ID      int64       `json:"id"`
-	Title   string      `json:"title"`
-	CoverID pgtype.Text `json:"cover_id"`
+	ID         int64       `json:"id"`
+	Title      string      `json:"title"`
+	CoverID    pgtype.Text `json:"cover_id"`
+	SteamAppID pgtype.Int8 `json:"steam_app_id"`
 }
 
 func (q *Queries) UpsertGame(ctx context.Context, arg UpsertGameParams) error {
-	_, err := q.db.Exec(ctx, upsertGame, arg.ID, arg.Title, arg.CoverID)
+	_, err := q.db.Exec(ctx, upsertGame,
+		arg.ID,
+		arg.Title,
+		arg.CoverID,
+		arg.SteamAppID,
+	)
 	return err
 }

@@ -31,3 +31,8 @@ SELECT
 FROM users u
 JOIN accounts a ON u.id = a.user_id
 WHERE a.provider = $1 AND a.provider_user_id = $2;
+
+-- name: GetProviderAccountByProvider :one
+SELECT user_id, provider_user_id
+FROM accounts
+WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider);
