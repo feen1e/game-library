@@ -158,8 +158,6 @@ func TestLogHandler_UpsertLog(t *testing.T) {
 		c.Set("user_id", userIDString)
 
 		err := env.Handler.UpsertLog(c)
-		fmt.Print(string(jsonBody))
-		fmt.Print(rec.Body.String())
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
