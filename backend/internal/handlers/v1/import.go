@@ -37,7 +37,6 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 
 	steamAPIKey := os.Getenv("STEAM_API_KEY")
 	steamURL := fmt.Sprintf("https://api.steampowered.com/IPlayerService/GetOwnedGames/v0001/?key=%s&steamid=%s&format=json", steamAPIKey, steamID.ProviderUserID)
-	fmt.Print(steamURL)
 	res, err := http.Get(steamURL)
 	if err != nil || res.StatusCode != http.StatusOK {
 		c.Logger().Error("Failed to get games from Steam", "error", err)
@@ -52,7 +51,6 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 		c.Logger().Error("Failed to parse Steam data", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to parse Steam data"})
 	}
-	fmt.Print(steamData)
 
 	if len(steamData.Response.Games) == 0 {
 		return c.JSON(http.StatusOK, map[string]string{"message": "No games found on Steam account"})
@@ -70,7 +68,6 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 		c.Logger().Error("Failed to fetch existing games from the DB while importing Steam data", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
 	}
-	// fmt.Printf("Existing games: %d", len(existingGames))
 
 	localGameMap := make(map[int64]int64) // Map SteamAppID to IGDB ID
 	for _, g := range existingGames {
@@ -86,9 +83,6 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 		}
 	}
 
-	fmt.Print(localGameMap)
-	fmt.Print(missingSteamAppIDs)
-
 	chunkSize := 500 // IGDB limits responses to max 500 games
 	for i := 0; i < len(missingSteamAppIDs); i += chunkSize {
 		end := min(i+chunkSize, len(missingSteamAppIDs))
@@ -100,19 +94,15 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 			limit 500;
 		`, strings.Join(chunk, ","))
 
-		// fmt.Print(igdbQuery)
-
 		rawJSON, err := h.IGDB.Post(ctx, "games", igdbQuery)
 		if err != nil {
 			c.Logger().Error("Failed to fetch chunk data from IGDB in Steam import", "error", err)
 			continue
 		}
-		// fmt.Printf("%s", string(rawJSON))
 
 		var matchedGames []models.IGDBExternalMatch
 		_ = json.Unmarshal(rawJSON, &matchedGames)
 
-		// fmt.Print(matchedGames)
 		for _, game := range matchedGames {
 			var steamAppID int64
 			if len(game.ExternalGames) > 0 {
