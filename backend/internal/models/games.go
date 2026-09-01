@@ -5,12 +5,18 @@ type IGDBCover struct {
 	ImageID string `json:"image_id"`
 }
 
+type IGDBExternalGame struct {
+	GameSource int    `json:"external_game_source"`
+	UID        string `json:"uid"`
+}
+
 // IGDBGame represents a game found by searching IGDB for the purpose of preparing GameSearchResult and upserting into database
 type IGDBGame struct {
-	ID               int64     `json:"id"`
-	Name             string    `json:"name"`
-	Cover            IGDBCover `json:"cover"`
-	FirstReleaseDate int64     `json:"first_release_date"`
+	ID               int64              `json:"id"`
+	Name             string             `json:"name"`
+	Cover            IGDBCover          `json:"cover"`
+	FirstReleaseDate int64              `json:"first_release_date"`
+	ExternalGames    []IGDBExternalGame `json:"external_games"`
 }
 
 // GameSearchResult represents a game found by searching IGDB in a format returned to frontend

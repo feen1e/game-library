@@ -51,7 +51,7 @@ func (h *GameHandler) Search(c *echo.Context) error {
 	// Building apicalypse query
 	igdbQuery := fmt.Sprintf(`
 		search "%s";
-		fields id, name, cover.image_id, first_release_date;
+		fields id, name, cover.image_id, first_release_date, external_games.external_game_source, external_games.uid;
 		where cover != null & game_type = (0, 8, 9) & version_parent = null;
 		limit %d;
 		offset %d;
@@ -96,6 +96,20 @@ func (h *GameHandler) Search(c *echo.Context) error {
 				coverID = g.Cover.ImageID
 			}
 
+			var steamAppID pgtype.Int8
+			fmt.Print(g.ExternalGames)
+			for _, ext := range g.ExternalGames {
+				if ext.GameSource == 1 {
+					if parsedID, err := strconv.ParseInt(ext.UID, 10, 64); err == nil {
+						steamAppID = pgtype.Int8{
+							Int64: parsedID,
+							Valid: true,
+						}
+					}
+					break
+				}
+			}
+
 			err := h.DB.UpsertGame(bgCtx, database.UpsertGameParams{
 				ID:    g.ID,
 				Title: g.Name,
@@ -103,6 +117,7 @@ func (h *GameHandler) Search(c *echo.Context) error {
 					String: coverID,
 					Valid:  coverID != "",
 				},
+				SteamAppID: steamAppID,
 			})
 
 			if err != nil {

@@ -115,6 +115,11 @@ func main() {
 		DB: dbQueries,
 	}
 
+	importHandler := &v1.ImportHandler{
+		DB:   dbQueries,
+		IGDB: igdbClient,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -143,6 +148,8 @@ func main() {
 	v1private.POST("/logs", logHandler.UpsertLog)
 	v1private.DELETE("/logs/:game_id", logHandler.DeleteLog)
 
+	// imports
+	v1private.POST("/import/steam", importHandler.ImportSteamGames)
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
 	}

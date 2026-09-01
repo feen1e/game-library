@@ -76,6 +76,29 @@ func (q *Queries) GetAccountByProviderUserID(ctx context.Context, arg GetAccount
 	return i, err
 }
 
+const getProviderAccountByProvider = `-- name: GetProviderAccountByProvider :one
+SELECT user_id, provider_user_id
+FROM accounts
+WHERE user_id = $1 AND provider = $2
+`
+
+type GetProviderAccountByProviderParams struct {
+	UserID   pgtype.UUID  `json:"user_id"`
+	Provider AuthProvider `json:"provider"`
+}
+
+type GetProviderAccountByProviderRow struct {
+	UserID         pgtype.UUID `json:"user_id"`
+	ProviderUserID string      `json:"provider_user_id"`
+}
+
+func (q *Queries) GetProviderAccountByProvider(ctx context.Context, arg GetProviderAccountByProviderParams) (GetProviderAccountByProviderRow, error) {
+	row := q.db.QueryRow(ctx, getProviderAccountByProvider, arg.UserID, arg.Provider)
+	var i GetProviderAccountByProviderRow
+	err := row.Scan(&i.UserID, &i.ProviderUserID)
+	return i, err
+}
+
 const getUserByProviderAccount = `-- name: GetUserByProviderAccount :one
 SELECT
     u.id,

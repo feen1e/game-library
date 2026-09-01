@@ -26,6 +26,63 @@ func (q *Queries) DeleteUserLog(ctx context.Context, arg DeleteUserLogParams) er
 	return err
 }
 
+const getUserLogs = `-- name: GetUserLogs :many
+SELECT
+    user_id,
+    game_id,
+    status,
+    rating,
+    review,
+    playtime,
+    contains_spoiler,
+    created_at,
+    updated_at
+FROM user_logs
+WHERE user_id = $1
+`
+
+type GetUserLogsRow struct {
+	UserID          pgtype.UUID        `json:"user_id"`
+	GameID          int64              `json:"game_id"`
+	Status          LogStatus          `json:"status"`
+	Rating          pgtype.Int2        `json:"rating"`
+	Review          pgtype.Text        `json:"review"`
+	Playtime        pgtype.Numeric     `json:"playtime"`
+	ContainsSpoiler bool               `json:"contains_spoiler"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetUserLogs(ctx context.Context, userID pgtype.UUID) ([]GetUserLogsRow, error) {
+	rows, err := q.db.Query(ctx, getUserLogs, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserLogsRow
+	for rows.Next() {
+		var i GetUserLogsRow
+		if err := rows.Scan(
+			&i.UserID,
+			&i.GameID,
+			&i.Status,
+			&i.Rating,
+			&i.Review,
+			&i.Playtime,
+			&i.ContainsSpoiler,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const logExists = `-- name: LogExists :one
 SELECT EXISTS (
     SELECT 1

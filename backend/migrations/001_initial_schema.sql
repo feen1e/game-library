@@ -50,6 +50,7 @@ CREATE TABLE games (
     id BIGINT PRIMARY KEY, -- IGDB ID
     title VARCHAR(255) NOT NULL,
     cover_id VARCHAR(64), -- IGDB cover ID
+    steam_app_id BIGINT UNIQUE, -- Steam App ID
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
