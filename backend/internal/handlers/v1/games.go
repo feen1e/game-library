@@ -97,7 +97,6 @@ func (h *GameHandler) Search(c *echo.Context) error {
 			}
 
 			var steamAppID pgtype.Int8
-			fmt.Print(g.ExternalGames)
 			for _, ext := range g.ExternalGames {
 				if ext.GameSource == 1 {
 					if parsedID, err := strconv.ParseInt(ext.UID, 10, 64); err == nil {
