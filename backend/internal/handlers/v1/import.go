@@ -7,7 +7,6 @@ import (
 	"os"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/feen1e/game-library/backend/internal/database"
 	"github.com/feen1e/game-library/backend/internal/igdb"
@@ -71,7 +70,7 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 		c.Logger().Error("Failed to fetch existing games from the DB while importing Steam data", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
 	}
-	fmt.Printf("Existing games: %d", len(existingGames))
+	// fmt.Printf("Existing games: %d", len(existingGames))
 
 	localGameMap := make(map[int64]int64) // Map SteamAppID to IGDB ID
 	for _, g := range existingGames {
@@ -101,19 +100,19 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 			limit 500;
 		`, strings.Join(chunk, ","))
 
-		fmt.Print(igdbQuery)
+		// fmt.Print(igdbQuery)
 
 		rawJSON, err := h.IGDB.Post(ctx, "games", igdbQuery)
 		if err != nil {
 			c.Logger().Error("Failed to fetch chunk data from IGDB in Steam import", "error", err)
 			continue
 		}
-		fmt.Printf("%s", string(rawJSON))
+		// fmt.Printf("%s", string(rawJSON))
 
 		var matchedGames []models.IGDBExternalMatch
 		_ = json.Unmarshal(rawJSON, &matchedGames)
 
-		fmt.Print(matchedGames)
+		// fmt.Print(matchedGames)
 		for _, game := range matchedGames {
 			var steamAppID int64
 			if len(game.ExternalGames) > 0 {
@@ -142,7 +141,6 @@ func (h *ImportHandler) ImportSteamGames(c *echo.Context) error {
 				localGameMap[steamAppID] = game.ID
 			}
 		}
-		time.Sleep(300 * time.Millisecond)
 	}
 
 	importedCount := 0

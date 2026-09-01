@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/redis/go-redis/v9"
+	"golang.org/x/time/rate"
 )
 
 type Client struct {
@@ -17,6 +18,7 @@ type Client struct {
 	igdbClientID     string
 	igdbClientSecret string
 	httpClient       *http.Client
+	limiter          *rate.Limiter
 }
 
 func NewClient(redisClient *redis.Client, igdbClientID string, igdbClientSecret string) *Client {
@@ -25,6 +27,7 @@ func NewClient(redisClient *redis.Client, igdbClientID string, igdbClientSecret 
 		igdbClientID:     igdbClientID,
 		igdbClientSecret: igdbClientSecret,
 		httpClient:       &http.Client{Timeout: 10 * time.Second},
+		limiter:          rate.NewLimiter(rate.Limit(4), 4),
 	}
 }
 
@@ -78,6 +81,10 @@ func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 }
 
 func (c *Client) Post(ctx context.Context, endpoint string, apicalypseQuery string) ([]byte, error) {
+	if err := c.limiter.Wait(ctx); err != nil {
+		return nil, fmt.Errorf("rate limiter timeout or cancelled: %w", err)
+	}
+
 	token, err := c.getAccessToken(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get access token: %w", err)
