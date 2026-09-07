@@ -120,6 +120,10 @@ func main() {
 		IGDB: igdbClient,
 	}
 
+	profileHandler := &v1.ProfileHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -131,7 +135,7 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
-	v1private := e.Group("/api/v1/me", authMiddleware)
+	v1private := e.Group("/api/v1", authMiddleware)
 
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
@@ -145,11 +149,18 @@ func main() {
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
 
 	// logs
-	v1private.POST("/logs", logHandler.UpsertLog)
-	v1private.DELETE("/logs/:game_id", logHandler.DeleteLog)
+	v1private.POST("/me/logs", logHandler.UpsertLog)
+	v1private.DELETE("/me/logs/:game_id", logHandler.DeleteLog)
 
 	// imports
-	v1private.POST("/import/steam", importHandler.ImportSteamGames)
+	v1private.POST("/me/import/steam", importHandler.ImportSteamGames)
+
+	// profiles
+	v1private.GET("/me", profileHandler.GetMyProfile)
+	v1private.GET("/me/library", profileHandler.GetMyLibrary)
+	v1private.GET("/profile/:username", profileHandler.GetProfile)
+	v1private.GET("/profile/:username/library", profileHandler.GetLibrary)
+
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
 	}
