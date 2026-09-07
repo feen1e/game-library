@@ -2,6 +2,7 @@ package v1
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/big"
 	"net/http"
@@ -38,7 +39,7 @@ func (h *ProfileHandler) GetProfile(c *echo.Context) error {
 	ctx := c.Request().Context()
 	username := c.Param("username")
 	user, err := h.DB.GetUserByUsername(ctx, username)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "user not found"})
 	} else if err != nil {
 		c.Logger().Error("failed to find user by username", "error", err)
@@ -75,7 +76,7 @@ func (h *ProfileHandler) GetLibrary(c *echo.Context) error {
 	ctx := c.Request().Context()
 	username := c.Param("username")
 	user, err := h.DB.GetUserByUsername(ctx, username)
-	if err == pgx.ErrNoRows {
+	if errors.Is(err, pgx.ErrNoRows) {
 		return c.JSON(http.StatusNotFound, map[string]string{"error": "user not found"})
 	} else if err != nil {
 		c.Logger().Error("failed to find user by username", "error", err)

@@ -11,6 +11,11 @@ type LoginRequest struct {
 	Password   string `json:"password" validate:"required"`
 }
 
+type SetCredentialsRequest struct {
+	Email    string `json:"email" validate:"required,email"`
+	Password string `json:"password" validate:"required,min=16,max=128"`
+}
+
 type CreateLogRequest struct {
 	GameID          int64   `json:"game_id" validate:"required"`
 	Status          string  `json:"status" validate:"required,oneof=backlog playing played completed retired shelved dropped wishlist"`

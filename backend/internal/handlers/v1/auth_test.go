@@ -436,3 +436,5 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 		assert.Equal(t, http.StatusOK, rec.Code)
 	})
 }
+
+// TODO test other methods
