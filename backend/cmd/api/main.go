@@ -124,6 +124,10 @@ func main() {
 		DB: dbQueries,
 	}
 
+	reviewHandler := &v1.ReviewHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -160,6 +164,12 @@ func main() {
 	v1private.GET("/me/library", profileHandler.GetMyLibrary)
 	v1private.GET("/profile/:username", profileHandler.GetProfile)
 	v1private.GET("/profile/:username/library", profileHandler.GetLibrary)
+
+	// ratings & reviews
+	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
+	v1api.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
+	v1private.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
+	v1private.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)

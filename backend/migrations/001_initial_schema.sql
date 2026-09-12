@@ -70,6 +70,16 @@ CREATE TABLE user_logs (
     CONSTRAINT unique_user_game_log UNIQUE (user_id, game_id)
 );
 
+CREATE TABLE review_kudos (
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    review_user_id UUID,
+    review_game_id BIGINT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (user_id, review_user_id, review_game_id),
+    FOREIGN KEY (review_user_id, review_game_id) REFERENCES user_logs(user_id, game_id) ON DELETE CASCADE
+);
+
 CREATE TABLE lists (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -111,6 +121,7 @@ CREATE INDEX index_game_titles ON games(title);
 DROP TABLE IF EXISTS followers;
 DROP TABLE IF EXISTS list_games;
 DROP TABLE IF EXISTS lists;
+DROP TABLE IF EXISTS review_kudos;
 DROP TABLE IF EXISTS user_logs;
 DROP TABLE IF EXISTS games;
 DROP TABLE IF EXISTS accounts;
