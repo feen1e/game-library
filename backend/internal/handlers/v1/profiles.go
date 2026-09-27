@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"math/big"
 	"net/http"
 
 	"github.com/feen1e/game-library/backend/internal/database"
@@ -100,9 +99,9 @@ func (h *ProfileHandler) fetchUserStats(ctx context.Context, userUUID pgtype.UUI
 
 	var totalPlaytime float64
 	if stats.TotalPlaytimeHours.Valid {
-		rat := new(big.Rat)
-		rat.SetInt(stats.TotalPlaytimeHours.Int)
-		totalPlaytime, _ = rat.Float64()
+		if f8, err := stats.TotalPlaytimeHours.Float64Value(); err == nil {
+			totalPlaytime = f8.Float64
+		}
 	}
 
 	var avatar *string
@@ -144,9 +143,9 @@ func (h *ProfileHandler) fetchLibrary(ctx context.Context, userUUID pgtype.UUID)
 
 		var playtime float64
 		if row.Playtime.Valid {
-			rat := new(big.Rat)
-			rat.SetInt(row.Playtime.Int)
-			playtime, _ = rat.Float64()
+			if f8, err := row.Playtime.Float64Value(); err == nil {
+				playtime = f8.Float64
+			}
 		}
 
 		library = append(library, models.LibraryGameResult{

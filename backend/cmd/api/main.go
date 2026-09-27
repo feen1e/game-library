@@ -35,18 +35,18 @@ func main() {
 		return
 	}
 
-	context := context.Background()
+	ctx := context.Background()
 
 	// initialize database
 	databaseURL := os.Getenv("DATABASE_URL")
-	pool, err := pgxpool.New(context, databaseURL)
+	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		log.Fatalf("Unable to connect to database %v", err)
 		return
 	}
 	defer pool.Close()
 
-	err = pool.Ping(context)
+	err = pool.Ping(ctx)
 	if err != nil {
 		log.Fatalf("Database unreachable: %v", err)
 		return
@@ -68,7 +68,7 @@ func main() {
 		}
 	}()
 
-	err = redisClient.Ping(context).Err()
+	err = redisClient.Ping(ctx).Err()
 	if err != nil {
 		log.Fatalf("Redis unreachable: %v", err)
 		return

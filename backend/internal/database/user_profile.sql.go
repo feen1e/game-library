@@ -71,9 +71,9 @@ SELECT
     u.avatar_url,
     u.bio,
     COUNT(l.game_id)::int AS total_games,
-    COUNT(CASE WHEN l.status == 'played' THEN 1 END)::int AS played_games,
-    COUNT(CASE WHEN l.status == 'backlog' THEN 1 END)::int AS backlog_games,
-    COUNT(CASE WHEN l.status == 'playing' THEN 1 END)::int AS playing_games,
+    COUNT(CASE WHEN l.status = 'played' THEN 1 END)::int AS played_games,
+    COUNT(CASE WHEN l.status = 'backlog' THEN 1 END)::int AS backlog_games,
+    COUNT(CASE WHEN l.status = 'playing' THEN 1 END)::int AS playing_games,
     COALESCE(SUM(l.playtime), 0)::numeric AS total_playtime_hours
 FROM users u
 LEFT JOIN user_logs l ON u.id = l.user_id
