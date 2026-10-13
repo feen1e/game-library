@@ -18,3 +18,8 @@ SELECT EXISTS (
 SELECT id, steam_app_id
 FROM games
 WHERE steam_app_id = ANY(sqlc.arg(steam_app_ids)::bigint[]);
+
+-- name: GetAverageRatingForGame :one
+SELECT COALESCE(AVG(rating), 0)::float8
+FROM user_logs
+WHERE game_id = sqlc.arg(game_id) AND rating IS NOT NULL;

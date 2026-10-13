@@ -83,10 +83,11 @@ func (h *ReviewHandler) GetGameReviews(c *echo.Context) error {
 	}
 
 	var currentUserUUID pgtype.UUID
-	userIDString := c.Get("user_id").(string)
-	if err := currentUserUUID.Scan(userIDString); err != nil {
-		c.Logger().Error("Failed to parse user UUID from context", "error", err)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	if userIDString, ok := c.Get("user_id").(string); ok && userIDString != "" {
+		if err := currentUserUUID.Scan(userIDString); err != nil {
+			c.Logger().Error("Failed to parse user UUID from context", "error", err)
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+		}
 	}
 
 	ctx := c.Request().Context()

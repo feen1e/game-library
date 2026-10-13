@@ -195,10 +195,18 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 
 	var rating *float64
 
-	// TODO aggregate rating based on user reviews
-	userReviews := 0.0
+	avgRating, err := h.DB.GetAverageRatingForGame(ctx, gameID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch average rating", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
 
-	rating = &userReviews
+	// Check if the database returned a real number or NULL
+	if avgRating > 0 {
+		rating = &avgRating
+	} else {
+		rating = nil
+	}
 
 	response := models.GameDetailsResult{
 		ID:          gameID,
