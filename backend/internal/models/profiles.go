@@ -1,0 +1,24 @@
+package models
+
+import "time"
+
+type UserStatsResult struct {
+	Username           string  `json:"username"`
+	AvatarURL          *string `json:"avatar_url,omitempty"`
+	Bio                string  `json:"bio,omitempty"`
+	TotalGames         int32   `json:"total_games"`
+	PlayedGames        int32   `json:"played_games"`
+	BacklogGames       int32   `json:"backlog_games"`
+	PlayingGames       int32   `json:"playing_games"`
+	TotalPlaytimeHours float64 `json:"total_playtime_hours"`
+}
+
+type LibraryGameResult struct {
+	GameID    int64     `json:"game_id"`
+	Title     string    `json:"title"`
+	CoverURL  string    `json:"cover_url"`
+	Status    string    `json:"status"`
+	Rating    *int16    `json:"rating,omitempty"`
+	Playtime  float64   `json:"playtime"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

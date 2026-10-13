@@ -26,6 +26,19 @@ func (q *Queries) GameExists(ctx context.Context, gameID int64) (bool, error) {
 	return exists, err
 }
 
+const getAverageRatingForGame = `-- name: GetAverageRatingForGame :one
+SELECT COALESCE(AVG(rating), 0)::float8
+FROM user_logs
+WHERE game_id = $1 AND rating IS NOT NULL
+`
+
+func (q *Queries) GetAverageRatingForGame(ctx context.Context, gameID int64) (float64, error) {
+	row := q.db.QueryRow(ctx, getAverageRatingForGame, gameID)
+	var column_1 float64
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const getGamesBySteamIDs = `-- name: GetGamesBySteamIDs :many
 SELECT id, steam_app_id
 FROM games

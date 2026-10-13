@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/alicebob/miniredis/v2"
@@ -22,7 +24,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type TestEnv struct {
+type AuthTestEnv struct {
 	Echo        *echo.Echo
 	Handler     *v1.AuthHandler
 	Pool        *pgxpool.Pool
@@ -39,7 +41,7 @@ func (rv *RequestValidator) Validate(i any) error {
 	return rv.validator.Struct(i)
 }
 
-func setupTestEnv(t *testing.T) *TestEnv {
+func setupAuthTestEnv(t *testing.T) *AuthTestEnv {
 	t.Helper()
 	ctx := context.Background()
 
@@ -68,6 +70,15 @@ func setupTestEnv(t *testing.T) *TestEnv {
 	})
 
 	e := echo.New()
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			if testUserID := c.Request().Header.Get("X-Test-User-ID"); testUserID != "" {
+				c.Set("user_id", testUserID)
+			}
+			return next(c)
+		}
+	})
+
 	v := validator.New()
 	err = v.RegisterValidation("username", validators.ValidateUsername)
 	require.NoError(t, err)
@@ -79,6 +90,8 @@ func setupTestEnv(t *testing.T) *TestEnv {
 		RedisClient: redisClient,
 	}
 
+	e.POST("/api/v1/me/credentials", handler.SetCredentials)
+
 	cleanDB(t, pool)
 
 	t.Cleanup(func() {
@@ -88,7 +101,7 @@ func setupTestEnv(t *testing.T) *TestEnv {
 		mr.Close()
 	})
 
-	return &TestEnv{
+	return &AuthTestEnv{
 		Echo:        e,
 		Handler:     handler,
 		Pool:        pool,
@@ -108,7 +121,7 @@ func cleanDB(t *testing.T, pool *pgxpool.Pool) {
 }
 
 func TestAuthHandler_Register(t *testing.T) {
-	env := setupTestEnv(t)
+	env := setupAuthTestEnv(t)
 
 	t.Run("Successfully registers user and sets session", func(t *testing.T) {
 		cleanDB(t, env.Pool)
@@ -270,7 +283,7 @@ func TestAuthHandler_Register(t *testing.T) {
 }
 
 func TestAuthHandler_LoginAndLogout(t *testing.T) {
-	env := setupTestEnv(t)
+	env := setupAuthTestEnv(t)
 
 	registerBody := v1.RegisterRequest{
 		Username: "login_tester",
@@ -434,5 +447,35 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 		err = env.Handler.Logout(c)
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
+	})
+}
+
+func TestAuthHandler_SetCredentials(t *testing.T) {
+	env := setupAuthTestEnv(t)
+	// Create a user without a password to simulate a social-only login
+	ctx := context.Background()
+	user, err := env.DB.CreateUser(ctx, database.CreateUserParams{
+		Username:     "socialuser",
+		Email:        "social@example.com",
+		PasswordHash: pgtype.Text{Valid: false},
+	})
+	require.NoError(t, err)
+
+	b := user.ID.Bytes
+	userUUID := fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+
+	t.Run("Successfully sets credentials for logged in user", func(t *testing.T) {
+		reqBody := `{"email":"newemail@example.com", "password":"NewStrongPassword123!"}`
+		req := httptest.NewRequest(http.MethodPost, "/api/v1/me/credentials", strings.NewReader(reqBody))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		req.Header.Set("X-Test-User-ID", userUUID)
+		rec := httptest.NewRecorder()
+
+		env.Echo.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusOK, rec.Code)
+
+		updatedUser, err := env.DB.GetUserByIdentifier(ctx, "newemail@example.com")
+		require.NoError(t, err)
+		assert.True(t, updatedUser.PasswordHash.Valid)
 	})
 }

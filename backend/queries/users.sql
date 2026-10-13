@@ -12,6 +12,14 @@ INSERT INTO users (
 )
 RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at;
 
+-- name: UpdateUserCredentials :exec
+UPDATE users
+SET
+    email = COALESCE(sqlc.arg(email), email),
+    password_hash = sqlc.arg(password_hash),
+    updated_at = NOW()
+WHERE id = sqlc.arg(user_id);
+
 -- name: GetUserByUsername :one
 SELECT
     id,

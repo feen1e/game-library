@@ -49,26 +49,50 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Authentication failed"})
 	}
 
-	context := c.Request().Context()
+	ctx := c.Request().Context()
 
-	var userID pgtype.UUID
+	loggedInUserID, isAlreadyLoggedIn := h.getLoggedInUser(c)
 
-	existingUser, err := h.DB.GetUserByProviderAccount(context, database.GetUserByProviderAccountParams{
+	var finalUserID pgtype.UUID
+
+	existingUser, err := h.DB.GetUserByProviderAccount(ctx, database.GetUserByProviderAccountParams{
 		Provider:       database.AuthProvider(gothUser.Provider),
 		ProviderUserID: gothUser.UserID,
 	})
 
 	if err == nil {
-		userID = existingUser.ID
+		// Account exists
+		if isAlreadyLoggedIn {
+			// Ensures social account belongs to logged in user
+			if existingUser.ID != loggedInUserID {
+				return c.Redirect(http.StatusFound, "http://localhost:5173/settings?error=account_linked_elsewhere")
+			}
+			return c.Redirect(http.StatusFound, "http://localhost:5173/settings?success=already_linked")
+		}
+		finalUserID = existingUser.ID
 	} else if errors.Is(err, pgx.ErrNoRows) {
-		// If user is not found, creates a new user
-		tx, err := h.Pool.Begin(context)
+		// Account does not exist
+		if isAlreadyLoggedIn {
+			// Links new account with existing user
+			_, err := h.DB.CreateAccount(ctx, database.CreateAccountParams{
+				UserID:         loggedInUserID,
+				Provider:       database.AuthProvider(gothUser.Provider),
+				ProviderUserID: gothUser.UserID,
+			})
+			if err != nil {
+				c.Logger().Error("failed to link provider account to existing user", "error", err)
+				return c.Redirect(http.StatusFound, "http://localhost:5173/settings?error=link_failed")
+			}
+			return c.Redirect(http.StatusFound, "http://localhost:5137/settings?success=account_linked")
+		}
+		// Creates new user and account
+		tx, err := h.Pool.Begin(ctx)
 		if err != nil {
 			c.Logger().Error("Failed to start transaction:", "error", err)
 			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
 		}
 		defer func() {
-			err := tx.Rollback(context)
+			err := tx.Rollback(ctx)
 			// Ignore ErrTxClosed, which means the transaction was successfully committed
 			if err != nil && !errors.Is(err, pgx.ErrTxClosed) {
 				c.Logger().Error("Failed to rollback transaction:", "error", err)
@@ -83,8 +107,8 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 			safeEmail = strings.ToLower(parsed.Address)
 		}
 
-		newUser, err := qtx.CreateUser(context, database.CreateUserParams{
-			Username: auth.GenerateUniqueUsername(gothUser.NickName, context, h.DB),
+		newUser, err := qtx.CreateUser(ctx, database.CreateUserParams{
+			Username: auth.GenerateUniqueUsername(gothUser.NickName, ctx, h.DB),
 			Email:    safeEmail,
 			AvatarUrl: pgtype.Text{
 				String: gothUser.AvatarURL,
@@ -96,7 +120,7 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=account_creation_failed")
 		}
 
-		_, err = qtx.CreateAccount(context, database.CreateAccountParams{
+		_, err = qtx.CreateAccount(ctx, database.CreateAccountParams{
 			UserID:         newUser.ID,
 			Provider:       database.AuthProvider(gothUser.Provider),
 			ProviderUserID: gothUser.UserID,
@@ -106,21 +130,23 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=provider_link_failed")
 		}
 
-		err = tx.Commit(context)
-		if err != nil {
+		if err := tx.Commit(ctx); err != nil {
 			c.Logger().Error("Failed to commit transaction:", "error", err)
 			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
 		}
+		finalUserID = newUser.ID
 	} else {
 		// Another database error
 		c.Logger().Error("Error checking existing user:", "error", err)
 		return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
 	}
 
-	err = auth.CreateSession(c, h.RedisClient, userID)
-	if err != nil {
-		c.Logger().Error("Failed to set cookie", "error", err)
-		return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=session_failed")
+	if !isAlreadyLoggedIn {
+		err = auth.CreateSession(c, h.RedisClient, finalUserID)
+		if err != nil {
+			c.Logger().Error("Failed to set cookie", "error", err)
+			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=session_failed")
+		}
 	}
 
 	return c.Redirect(http.StatusFound, "http://localhost:5173/")
@@ -237,4 +263,63 @@ func (h *AuthHandler) Logout(c *echo.Context) error {
 	})
 
 	return c.JSON(http.StatusOK, map[string]string{"message": "Logout successful"})
+}
+
+// POST /api/v1/me/credentials
+func (h *AuthHandler) SetCredentials(c *echo.Context) error {
+	var req SetCredentialsRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Fields don't meet requirements"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	_ = userUUID.Scan(userIDString)
+
+	hash, err := argon2id.CreateHash(req.Password, &argonParams)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	err = h.DB.UpdateUserCredentials(ctx, database.UpdateUserCredentialsParams{
+		UserID: userUUID,
+		Email: pgtype.Text{
+			String: strings.ToLower(req.Email),
+			Valid:  true,
+		},
+		PasswordHash: pgtype.Text{
+			String: hash,
+			Valid:  true,
+		},
+	})
+
+	if err != nil {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "Email is already in use"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Credentials set successfully"})
+}
+
+func (h *AuthHandler) getLoggedInUser(c *echo.Context) (pgtype.UUID, bool) {
+	cookie, err := c.Cookie("session_id")
+	if err != nil || cookie.Value == "" {
+		return pgtype.UUID{}, false
+	}
+
+	ctx := c.Request().Context()
+	userIDString, err := h.RedisClient.Get(ctx, "session"+cookie.Value).Result()
+	if err != nil {
+		return pgtype.UUID{}, false
+	}
+
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err == nil {
+		return userUUID, true
+	}
+
+	return pgtype.UUID{}, false
 }

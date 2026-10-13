@@ -35,18 +35,18 @@ func main() {
 		return
 	}
 
-	context := context.Background()
+	ctx := context.Background()
 
 	// initialize database
 	databaseURL := os.Getenv("DATABASE_URL")
-	pool, err := pgxpool.New(context, databaseURL)
+	pool, err := pgxpool.New(ctx, databaseURL)
 	if err != nil {
 		log.Fatalf("Unable to connect to database %v", err)
 		return
 	}
 	defer pool.Close()
 
-	err = pool.Ping(context)
+	err = pool.Ping(ctx)
 	if err != nil {
 		log.Fatalf("Database unreachable: %v", err)
 		return
@@ -68,7 +68,7 @@ func main() {
 		}
 	}()
 
-	err = redisClient.Ping(context).Err()
+	err = redisClient.Ping(ctx).Err()
 	if err != nil {
 		log.Fatalf("Redis unreachable: %v", err)
 		return
@@ -120,6 +120,14 @@ func main() {
 		IGDB: igdbClient,
 	}
 
+	profileHandler := &v1.ProfileHandler{
+		DB: dbQueries,
+	}
+
+	reviewHandler := &v1.ReviewHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
@@ -131,7 +139,7 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
-	v1private := e.Group("/api/v1/me", authMiddleware)
+	v1private := e.Group("/api/v1", authMiddleware)
 
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
@@ -145,11 +153,24 @@ func main() {
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
 
 	// logs
-	v1private.POST("/logs", logHandler.UpsertLog)
-	v1private.DELETE("/logs/:game_id", logHandler.DeleteLog)
+	v1private.POST("/me/logs", logHandler.UpsertLog)
+	v1private.DELETE("/me/logs/:game_id", logHandler.DeleteLog)
 
 	// imports
-	v1private.POST("/import/steam", importHandler.ImportSteamGames)
+	v1private.POST("/me/import/steam", importHandler.ImportSteamGames)
+
+	// profiles
+	v1private.GET("/me", profileHandler.GetMyProfile)
+	v1private.GET("/me/library", profileHandler.GetMyLibrary)
+	v1private.GET("/profile/:username", profileHandler.GetProfile)
+	v1private.GET("/profile/:username/library", profileHandler.GetLibrary)
+
+	// ratings & reviews
+	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
+	v1api.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
+	v1private.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
+	v1private.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)
 	}

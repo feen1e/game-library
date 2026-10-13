@@ -183,6 +183,13 @@ type ListGame struct {
 	CreatedAt  pgtype.Timestamptz `json:"created_at"`
 }
 
+type ReviewKudo struct {
+	UserID       pgtype.UUID        `json:"user_id"`
+	ReviewUserID pgtype.UUID        `json:"review_user_id"`
+	ReviewGameID int64              `json:"review_game_id"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+}
+
 type User struct {
 	ID           pgtype.UUID        `json:"id"`
 	Username     string             `json:"username"`

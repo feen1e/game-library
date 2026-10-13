@@ -162,3 +162,23 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUs
 	)
 	return i, err
 }
+
+const updateUserCredentials = `-- name: UpdateUserCredentials :exec
+UPDATE users
+SET
+    email = COALESCE($1, email),
+    password_hash = $2,
+    updated_at = NOW()
+WHERE id = $3
+`
+
+type UpdateUserCredentialsParams struct {
+	Email        pgtype.Text `json:"email"`
+	PasswordHash pgtype.Text `json:"password_hash"`
+	UserID       pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateUserCredentials(ctx context.Context, arg UpdateUserCredentialsParams) error {
+	_, err := q.db.Exec(ctx, updateUserCredentials, arg.Email, arg.PasswordHash, arg.UserID)
+	return err
+}
