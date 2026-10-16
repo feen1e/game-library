@@ -11,8 +11,11 @@ import (
 	"github.com/feen1e/game-library/backend/internal/handlers/middleware"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
 	"github.com/feen1e/game-library/backend/internal/igdb"
+	"github.com/feen1e/game-library/backend/internal/tasks"
 	"github.com/feen1e/game-library/backend/internal/validators"
+	"github.com/feen1e/game-library/backend/internal/workers"
 	"github.com/go-playground/validator/v10"
+	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
 	"github.com/labstack/echo/v5"
@@ -81,6 +84,14 @@ func main() {
 
 	auth.InitializeProviders()
 
+	asynqRedisOptions := asynq.RedisClientOpt{Addr: redisAddress}
+	asynqClient := asynq.NewClient(asynqRedisOptions)
+	defer func() {
+		if err := asynqClient.Close(); err != nil {
+			log.Printf("Warning: error while closing Asynq client: %v", err)
+		}
+	}()
+
 	e := echo.New()
 
 	v := validator.New()
@@ -116,8 +127,8 @@ func main() {
 	}
 
 	importHandler := &v1.ImportHandler{
-		DB:   dbQueries,
-		IGDB: igdbClient,
+		DB:          dbQueries,
+		AsynqClient: asynqClient,
 	}
 
 	profileHandler := &v1.ProfileHandler{
@@ -170,6 +181,28 @@ func main() {
 	v1api.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
 	v1private.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
 	v1private.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+
+	asynqServer := asynq.NewServer(
+		asynqRedisOptions,
+		asynq.Config{
+			Concurrency: 10,
+		},
+	)
+
+	asynqMux := asynq.NewServeMux()
+	steamProcessor := &workers.SteamImportProcessor{
+		DB:   dbQueries,
+		Pool: pool,
+		IGDB: igdbClient,
+	}
+
+	asynqMux.HandleFunc(tasks.TypeImportSteamGames, steamProcessor.ProcessTask)
+
+	go func() {
+		if err := asynqServer.Run(asynqMux); err != nil {
+			log.Fatalf("could not run asynq server: %v", err)
+		}
+	}()
 
 	if err := e.Start(":1323"); err != nil {
 		e.Logger.Error("failed to start server", "error", err)

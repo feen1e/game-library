@@ -7,6 +7,15 @@ SET title = EXCLUDED.title,
     steam_app_id = COALESCE(games.steam_app_id, EXCLUDED.steam_app_id),
     updated_at = NOW();
 
+-- name: UpsertGameBatch :batchexec
+INSERT INTO games (id, title, cover_id, steam_app_id)
+VALUES (sqlc.arg(id), sqlc.arg(title), sqlc.arg(cover_id), sqlc.arg(steam_app_id))
+ON CONFLICT (id) DO UPDATE
+SET title = EXCLUDED.title,
+    cover_id = EXCLUDED.cover_id,
+    steam_app_id = COALESCE(games.steam_app_id, EXCLUDED.steam_app_id),
+    updated_at = NOW();
+
 -- name: GameExists :one
 SELECT EXISTS (
     SELECT 1
