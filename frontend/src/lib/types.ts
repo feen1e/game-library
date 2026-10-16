@@ -1,0 +1,96 @@
+// enums
+export type LogStatus =
+	'backlog' | 'playing' | 'played' | 'completed' | 'retired' | 'shelved' | 'dropped' | 'wishlist';
+export type AuthProvider = 'steam' | 'google';
+export type ReviewSortMode = 'kudos' | 'time';
+
+// standard api responses
+export interface ApiMessageResponse {
+	message: string;
+}
+
+export interface ApiErrorResponse {
+	error: string;
+}
+
+// auth requests
+export interface RegisterRequest {
+	username: string;
+	email: string;
+	password: string;
+}
+
+export interface LoginRequest {
+	identifier: string;
+	password: string;
+}
+
+export interface SetCredentialsRequest {
+	email: string;
+	password: string;
+}
+
+// profile and library
+export interface UserStatsResult {
+	username: string;
+	avatar_url?: string | null;
+	bio: string;
+	total_games: number;
+	played_games: number;
+	backlog_games: number;
+	playing_games: number;
+	total_playtime_hours: number;
+}
+
+export interface LibraryGameResult {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	status: LogStatus;
+	rating?: number | null;
+	playtime: number;
+	updated_at: string;
+}
+
+// user logs
+export interface UpsertGameLogRequest {
+	status: LogStatus;
+	rating?: number | null;
+	review?: string | null;
+	playtime?: number;
+	contains_spoiler?: boolean;
+}
+
+// reviews and ratings
+export interface RatingDistributionResult {
+	average_rating: number;
+	total_ratings: number;
+	rating_counts: Record<string, number>;
+}
+
+export interface SingleReview {
+	user_id: string;
+	username: string;
+	avatar_url?: string | null;
+	rating?: string | null;
+	review: string;
+	contains_spoiler: boolean;
+	kudos_count: number;
+	hasKudos: boolean;
+	updated_at: string;
+}
+
+export interface GetReviewsParams {
+	sort: ReviewSortMode;
+	page?: number;
+	limit?: number;
+	rating?: number;
+}
+
+// games and search
+export interface GameSummary {
+	id: number;
+	name: string;
+	cover_url?: string;
+	first_release_date?: number;
+}
