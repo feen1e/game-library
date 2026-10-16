@@ -14,8 +14,8 @@ jobs:
   changes:
     runs-on: ubuntu-latest
     permissions:
-          pull-requests: read
-          contents: read
+      pull-requests: read
+      contents: read
     outputs:
       backend: ${{ steps.filter.outputs.backend }}
       frontend: ${{ steps.filter.outputs.frontend }}
@@ -62,8 +62,8 @@ jobs:
       - name: Set up Go
         uses: actions/setup-go@v7
         with:
-          go-version-file: 'backend/go.mod'
-          cache-dependency-path: 'backend/go.sum'
+          go-version-file: "backend/go.mod"
+          cache-dependency-path: "backend/go.sum"
 
       - name: Run GolangCI-Lint
         uses: golangci/golangci-lint-action@v9
@@ -94,37 +94,40 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Set up Deno
-        uses: denoland/setup-deno@v2
+      - name: Setup pnpm
+        uses: pnpm/setup@v3
         with:
-          deno-version: v2.x
+          package-json-file: frontend/package.json
+          version: 12
+          runtime: node@24
           cache: true
-
-      - name: Install dependencies
-        run: deno install
+          cache-dependency-path: frontend/package-lock.yaml
 
       - name: Cache Playwright Browsers
         id: playwright-cache
         uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/deno.lock') }}
-          restore-keys: |
-                    playwright-${{ runner.os }}-
+          key: playwright-${{ runner.os }}-${{ hashFiles('frontend/pnpm-lock.yaml') }}
 
-      - name: Install Playwright
+      - name: Install Playwright browsers
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: deno run --allow-all npm:playwright install
+        run: pnpm exec playwright install --with-deps
+
+      - name: Install Playwright deps
+        if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps
 
       - name: Check Formatting & Lint
         run: |
-          deno fmt --check
-          deno lint
+          pnpm exec prettier --check .
+          pnpm exec eslint .
 
       - name: SvelteKit Type Check
-        run: deno task check
+        run: pnpm run check
 
-      - name: Run Unit Tests & Build
-        run: |
-          deno task test:unit --run
-          deno task build
+      - name: Run Unit Tests
+        run: pnpm exec vitest run
+
+      - name: Build
+        run: pnpm run build
