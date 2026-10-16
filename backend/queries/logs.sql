@@ -24,6 +24,11 @@ SET status = EXCLUDED.status,
     updated_at = NOW()
 RETURNING *;
 
+-- name: UpsertUserLogBatch :batchexec
+INSERT INTO user_logs (user_id, game_id, status, playtime)
+VALUES (@user_id, @game_id, @status, @playtime)
+ON CONFLICT (user_id, game_id) DO NOTHING;
+
 -- name: DeleteUserLog :exec
 DELETE FROM user_logs
 WHERE user_id = sqlc.arg(user_id) AND game_id = sqlc.arg(game_id);
