@@ -19,21 +19,22 @@ pre-commit:
       stage_fixed: true
 
     # Frontend
-    deno-fmt:
+    prettier:
       root: "frontend/"
-      glob: "*.{ts,js,svelte,json,css,html}"
-      run: deno fmt {staged_files}
+      glob: "*.{ts,js,svelte,json,css,html,md}"
+      run: pnpm exec prettier --write {staged_files}
       stage_fixed: true
 
-    deno-lint:
+    eslint:
       root: "frontend/"
       glob: "*.{ts,js,svelte}"
-      run: deno lint {staged_files}
+      run: pnpm exec eslint --fix {staged_files}
+      stage_fixed: true
 
-    deno-check:
+    svelte-check:
       root: "frontend/"
-      glob: "*.{ts,svelte}"
-      run: deno task check
+      glob: "*.{ts,js,svelte}"
+      run: pnpm run check
 
 commit-msg:
   commands:
