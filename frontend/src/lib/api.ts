@@ -127,11 +127,10 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 		},
 
 		imports: {
-			steam: () => {
+			steam: () =>
 				request<ApiMessageResponse>('/me/import/steam', {
 					method: 'POST'
-				});
-			}
+				})
 		}
 	};
 }
