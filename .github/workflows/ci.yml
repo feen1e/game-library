@@ -97,11 +97,11 @@ jobs:
       - name: Setup pnpm
         uses: pnpm/setup@v3
         with:
-          package-json-file: frontend/package.json
+          working-directory: frontend
           version: 12
           runtime: node@24
           cache: true
-          cache-dependency-path: frontend/package-lock.yaml
+          require-lockfile: true
 
       - name: Cache Playwright Browsers
         id: playwright-cache
