@@ -4,7 +4,6 @@ import (
 	"net/http"
 
 	"github.com/feen1e/game-library/backend/internal/database"
-	"github.com/feen1e/game-library/backend/internal/igdb"
 	"github.com/feen1e/game-library/backend/internal/tasks"
 	"github.com/hibiken/asynq"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -13,7 +12,6 @@ import (
 
 type ImportHandler struct {
 	DB          *database.Queries
-	IGDB        *igdb.Client
 	AsynqClient *asynq.Client
 }
 

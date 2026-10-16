@@ -128,7 +128,6 @@ func main() {
 
 	importHandler := &v1.ImportHandler{
 		DB:          dbQueries,
-		IGDB:        igdbClient,
 		AsynqClient: asynqClient,
 	}
 
