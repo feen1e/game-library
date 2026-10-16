@@ -98,56 +98,7 @@ func TestImportHandler_ImportSteamGames(t *testing.T) {
 		var userUUID pgtype.UUID
 		_ = userUUID.Scan(userIDString)
 
-		// defaultTransport := http.DefaultClient.Transport
-		// http.DefaultClient.Transport = env.MockTransport
-		// t.Cleanup(func() {
-		// 	http.DefaultClient.Transport = defaultTransport
-		// })
-
 		seedSteamAccount(t, env.Handler.DB, userUUID)
-		// ctx := context.Background()
-		// err := env.Handler.DB.UpsertGame(ctx, database.UpsertGameParams{
-		// 	ID:         1000,
-		// 	Title:      "Existing game",
-		// 	SteamAppID: pgtype.Int8{Int64: 10, Valid: true},
-		// })
-		// require.NoError(t, err)
-
-		// env.MockTransport.roundTripFunc = func(req *http.Request) (*http.Response, error) {
-		// 	urlString := req.URL.String()
-		// 	if strings.Contains(urlString, "api.steampowered.com") {
-		// 		steamJSON := `{
-		// 			"response": {
-		// 				"games": [
-		// 					{"appid": 10, "playtime_forever": 60},
-		// 					{"appid": 20, "playtime_forever": 5}
-		// 				]
-		// 			}
-		// 		}`
-		// 		return &http.Response{
-		// 			StatusCode: http.StatusOK,
-		// 			Body:       io.NopCloser(strings.NewReader(steamJSON)),
-		// 		}, nil
-		// 	}
-
-		// 	if strings.Contains(urlString, "api.igdb.com") {
-		// 		bodyBytes, _ := io.ReadAll(req.Body)
-		// 		assert.Contains(t, string(bodyBytes), `20`)
-		// 		assert.NotContains(t, string(bodyBytes), `10`)
-		// 		igdbJSON := `[{
-		// 			"id": 2000,
-		// 			"name": "Missing Game",
-		// 			"cover": {"image_id": "co_missing"},
-		// 			"external_games": [{"external_game_source": 1, "uid": "20"}]
-		// 		}]`
-		// 		return &http.Response{
-		// 			StatusCode: http.StatusOK,
-		// 			Body:       io.NopCloser(strings.NewReader(igdbJSON)),
-		// 		}, nil
-		// 	}
-
-		// 	return nil, nil
-		// }
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/me/import/steam", nil)
 		rec := httptest.NewRecorder()
@@ -158,32 +109,11 @@ func TestImportHandler_ImportSteamGames(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusAccepted, rec.Result().StatusCode)
 		assert.Contains(t, rec.Body.String(), "Steam import started")
-
-		// logs, err := env.Handler.DB.GetUserLogs(ctx, userUUID)
-		// require.NoError(t, err)
-		// assert.Len(t, logs, 2)
-
-		// for _, log := range logs {
-		// 	switch log.GameID {
-		// 	case 1000:
-		// 		assert.Equal(t, database.LogStatusPlayed, log.Status)
-		// 	case 2000:
-		// 		assert.Equal(t, database.LogStatusBacklog, log.Status)
-		// 	}
-		// }
 	})
 
 	t.Run("Returns bad request if no Steam account is linked", func(t *testing.T) {
 		env := setupImportTestEnv(t)
 		userIDString := seedUser(t, env.Handler.DB)
-		// var userUUID pgtype.UUID
-		// _ = userUUID.Scan(userIDString)
-
-		// defaultTransport := http.DefaultClient.Transport
-		// http.DefaultClient.Transport = env.MockTransport
-		// t.Cleanup(func() {
-		// 	http.DefaultClient.Transport = defaultTransport
-		// })
 
 		req := httptest.NewRequest(http.MethodPost, "/api/v1/me/import/steam", nil)
 		rec := httptest.NewRecorder()
