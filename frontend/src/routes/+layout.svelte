@@ -24,7 +24,7 @@
 
 <!-- TODO: style -->
 <div class="flex min-h-screen flex-col">
-	<header class="sticky top-0 z-50 border">
+	<header class="sticky top-0 z-50 border bg-white">
 		<nav class="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
 			<!-- basic navigation -->
 			<div class="flex items-center gap-8">
@@ -87,7 +87,7 @@
 					</a>
 					<a
 						href={resolve('/register')}
-						class="rounded-lg bg-blue-500 px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-black"
+						class="rounded-lg bg-black px-4 py-1.5 text-sm font-medium text-white transition-colors hover:bg-blue-500"
 					>
 						Sign up
 					</a>
