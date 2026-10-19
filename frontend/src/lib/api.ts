@@ -1,16 +1,18 @@
-import {
-	type ApiMessageResponse,
-	type LibraryGameResult,
-	type UserStatsResult,
-	type ApiErrorResponse,
-	type LoginRequest,
-	type RegisterRequest,
-	type SetCredentialsRequest,
-	type UpsertGameLogRequest,
-	type RatingDistributionResult,
-	type SingleReview,
-	type GetReviewsParams,
-	type UserAuthInfo
+import type {
+	ApiMessageResponse,
+	LibraryGameResult,
+	UserStatsResult,
+	ApiErrorResponse,
+	LoginRequest,
+	RegisterRequest,
+	SetCredentialsRequest,
+	UpsertGameLogRequest,
+	RatingDistributionResult,
+	SingleReview,
+	GetReviewsParams,
+	UserAuthInfo,
+	GameDetails,
+	UserGameLog
 } from './types';
 
 export class ApiError extends Error {
@@ -87,9 +89,14 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<LibraryGameResult[]>(`/profile/${encodeURIComponent(username)}/library`)
 		},
 
+		games: {
+			getById: (game_id: number) => request<GameDetails>(`/games/${game_id}`)
+		},
+
 		logs: {
-			upsert: (game_id: number, body: UpsertGameLogRequest) =>
-				request<ApiMessageResponse>(`/me/logs/${game_id}`, {
+			getMine: (game_id: number) => request<UserGameLog>(`/me/logs/${game_id}`),
+			upsert: (body: UpsertGameLogRequest) =>
+				request<ApiMessageResponse>(`/me/logs`, {
 					method: 'POST',
 					body: JSON.stringify(body)
 				}),
@@ -101,7 +108,7 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 
 		reviews: {
 			getRatings: (game_id: number) =>
-				request<RatingDistributionResult>(`/game/${game_id}/ratings`),
+				request<RatingDistributionResult>(`/games/${game_id}/ratings`),
 
 			getForGame: (game_id: number, params: GetReviewsParams) => {
 				const query = new URLSearchParams({

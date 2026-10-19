@@ -1,4 +1,12 @@
+<script lang="ts">
+	import ProfileLibraryView from '#lib/components/ProfileLibraryView.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
+</script>
+
 <svelte:head>
-	<title>[username]'s Profile | Game Library</title>
+	<title>{data.stats.username}'s Profile | GameLibrary</title>
 </svelte:head>
-<h1>Profile</h1>
+
+<ProfileLibraryView stats={data.stats} library={data.library} isOwnProfile={data.isOwnProfile} />

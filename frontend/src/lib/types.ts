@@ -60,11 +60,22 @@ export interface UserAuthInfo {
 
 // user logs
 export interface UpsertGameLogRequest {
+	game_id: number;
 	status: LogStatus;
 	rating?: number | null;
 	review?: string | null;
-	playtime?: number;
+	playtime?: string;
 	contains_spoiler?: boolean;
+}
+
+export interface UserGameLog {
+	game_id: number;
+	status: LogStatus;
+	rating?: number | null;
+	review?: string | null;
+	playtime: number;
+	contains_spoiler: boolean;
+	updated_at: string;
 }
 
 // reviews and ratings
@@ -82,7 +93,7 @@ export interface SingleReview {
 	review: string;
 	contains_spoiler: boolean;
 	kudos_count: number;
-	hasKudos: boolean;
+	has_kudos: boolean;
 	updated_at: string;
 }
 
@@ -99,4 +110,16 @@ export interface GameSummary {
 	name: string;
 	cover_url?: string;
 	first_release_date?: number;
+}
+
+export interface GameDetails {
+	id: number;
+	title: string;
+	cover_url?: string | null;
+	summary?: string | null;
+	release_date?: string | null;
+	genres?: string[];
+	platforms?: string[];
+	developers?: string[];
+	screenshots?: string[];
 }
