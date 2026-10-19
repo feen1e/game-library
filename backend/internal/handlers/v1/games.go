@@ -167,7 +167,7 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 
 	var coverURL string
 	if rawGame.Cover.ImageID != "" {
-		coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", coverURL)
+		coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_1080p/%s.jpg", rawGame.Cover.ImageID)
 	}
 
 	screenshots := make([]string, 0, len(rawGame.Screenshots))
