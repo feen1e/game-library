@@ -123,7 +123,7 @@
 
 		<div>
 			<label for="confirmPassword" class="mb-1 block text-sm font-medium text-black">
-				Confirm Password
+				Confirm password
 			</label>
 			<input
 				id="confirmPassword"

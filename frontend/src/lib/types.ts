@@ -52,6 +52,12 @@ export interface LibraryGameResult {
 	updated_at: string;
 }
 
+export interface UserAuthInfo {
+	email: string;
+	has_password: boolean;
+	linked_providers: AuthProvider[];
+}
+
 // user logs
 export interface UpsertGameLogRequest {
 	status: LogStatus;

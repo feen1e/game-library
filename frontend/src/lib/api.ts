@@ -1,15 +1,16 @@
-import type {
-	ApiMessageResponse,
-	LibraryGameResult,
-	UserStatsResult,
-	ApiErrorResponse,
-	LoginRequest,
-	RegisterRequest,
-	SetCredentialsRequest,
-	UpsertGameLogRequest,
-	RatingDistributionResult,
-	SingleReview,
-	GetReviewsParams
+import {
+	type ApiMessageResponse,
+	type LibraryGameResult,
+	type UserStatsResult,
+	type ApiErrorResponse,
+	type LoginRequest,
+	type RegisterRequest,
+	type SetCredentialsRequest,
+	type UpsertGameLogRequest,
+	type RatingDistributionResult,
+	type SingleReview,
+	type GetReviewsParams,
+	type UserAuthInfo
 } from './types';
 
 export class ApiError extends Error {
@@ -78,6 +79,7 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 
 		profile: {
 			getMe: () => request<UserStatsResult>('/me'),
+			getMyAuthInfo: () => request<UserAuthInfo>('/me/accounts'),
 			getMyLibrary: () => request<LibraryGameResult[]>('/me/library'),
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),

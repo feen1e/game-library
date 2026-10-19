@@ -79,7 +79,7 @@
 	<form onsubmit={handleSubmit} class="space-y-4">
 		<div>
 			<label for="identifier" class="mb-1 block text-sm font-medium text-black">
-				Username or Email
+				Username or email
 			</label>
 			<input
 				id="identifier"
