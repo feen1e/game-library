@@ -26,6 +26,55 @@ func (q *Queries) DeleteUserLog(ctx context.Context, arg DeleteUserLogParams) er
 	return err
 }
 
+const getUserLogForGame = `-- name: GetUserLogForGame :one
+SELECT
+    user_id,
+    game_id,
+    status,
+    rating,
+    review,
+    playtime,
+    contains_spoiler,
+    created_at,
+    updated_at
+FROM user_logs
+WHERE user_id = $1 AND game_id = $2
+`
+
+type GetUserLogForGameParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	GameID int64       `json:"game_id"`
+}
+
+type GetUserLogForGameRow struct {
+	UserID          pgtype.UUID        `json:"user_id"`
+	GameID          int64              `json:"game_id"`
+	Status          LogStatus          `json:"status"`
+	Rating          pgtype.Int2        `json:"rating"`
+	Review          pgtype.Text        `json:"review"`
+	Playtime        pgtype.Numeric     `json:"playtime"`
+	ContainsSpoiler bool               `json:"contains_spoiler"`
+	CreatedAt       pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetUserLogForGame(ctx context.Context, arg GetUserLogForGameParams) (GetUserLogForGameRow, error) {
+	row := q.db.QueryRow(ctx, getUserLogForGame, arg.UserID, arg.GameID)
+	var i GetUserLogForGameRow
+	err := row.Scan(
+		&i.UserID,
+		&i.GameID,
+		&i.Status,
+		&i.Rating,
+		&i.Review,
+		&i.Playtime,
+		&i.ContainsSpoiler,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getUserLogs = `-- name: GetUserLogs :many
 SELECT
     user_id,
