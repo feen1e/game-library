@@ -22,3 +22,9 @@ type LibraryGameResult struct {
 	Playtime  float64   `json:"playtime"`
 	UpdatedAt time.Time `json:"updated_at"`
 }
+
+type AuthInfoResponse struct {
+	Email           string   `json:"email"`
+	HasPassword     bool     `json:"has_password"`
+	LinkedProviders []string `json:"linked_providers"`
+}

@@ -99,6 +99,24 @@ func (q *Queries) GetProviderAccountByProvider(ctx context.Context, arg GetProvi
 	return i, err
 }
 
+const getUserAuthInfo = `-- name: GetUserAuthInfo :one
+SELECT email, (password_hash IS NOT NULL AND password_hash != '') AS has_password
+FROM users
+WHERE id = $1
+`
+
+type GetUserAuthInfoRow struct {
+	Email       pgtype.Text `json:"email"`
+	HasPassword pgtype.Bool `json:"has_password"`
+}
+
+func (q *Queries) GetUserAuthInfo(ctx context.Context, id pgtype.UUID) (GetUserAuthInfoRow, error) {
+	row := q.db.QueryRow(ctx, getUserAuthInfo, id)
+	var i GetUserAuthInfoRow
+	err := row.Scan(&i.Email, &i.HasPassword)
+	return i, err
+}
+
 const getUserByProviderAccount = `-- name: GetUserByProviderAccount :one
 SELECT
     u.id,
@@ -144,4 +162,36 @@ func (q *Queries) GetUserByProviderAccount(ctx context.Context, arg GetUserByPro
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const getUserLinkedProviders = `-- name: GetUserLinkedProviders :many
+SELECT provider, created_at
+FROM accounts
+WHERE user_id = $1
+ORDER BY created_at ASC
+`
+
+type GetUserLinkedProvidersRow struct {
+	Provider  AuthProvider       `json:"provider"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
+func (q *Queries) GetUserLinkedProviders(ctx context.Context, userID pgtype.UUID) ([]GetUserLinkedProvidersRow, error) {
+	rows, err := q.db.Query(ctx, getUserLinkedProviders, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserLinkedProvidersRow
+	for rows.Next() {
+		var i GetUserLinkedProvidersRow
+		if err := rows.Scan(&i.Provider, &i.CreatedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }

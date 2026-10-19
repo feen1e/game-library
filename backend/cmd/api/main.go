@@ -158,6 +158,7 @@ func main() {
 	v1api.POST("/auth/register", authHandler.Register)
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
+	v1private.POST("/me/credentials", authHandler.SetCredentials)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
@@ -173,6 +174,7 @@ func main() {
 	// profiles
 	v1private.GET("/me", profileHandler.GetMyProfile)
 	v1private.GET("/me/library", profileHandler.GetMyLibrary)
+	v1private.GET("/me/accounts", profileHandler.GetMyAuthInfo)
 	v1private.GET("/profile/:username", profileHandler.GetProfile)
 	v1private.GET("/profile/:username/library", profileHandler.GetLibrary)
 

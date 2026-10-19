@@ -36,3 +36,14 @@ WHERE a.provider = $1 AND a.provider_user_id = $2;
 SELECT user_id, provider_user_id
 FROM accounts
 WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider);
+
+-- name: GetUserLinkedProviders :many
+SELECT provider, created_at
+FROM accounts
+WHERE user_id = $1
+ORDER BY created_at ASC;
+
+-- name: GetUserAuthInfo :one
+SELECT email, (password_hash IS NOT NULL AND password_hash != '') AS has_password
+FROM users
+WHERE id = $1;
