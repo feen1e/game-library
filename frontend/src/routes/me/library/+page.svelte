@@ -6,7 +6,7 @@
 </script>
 
 <svelte:head>
-	<title>My Library | GameLibrary</title>
+	<title>My Library | Game Library</title>
 </svelte:head>
 
 <ProfileLibraryView stats={data.stats} library={data.library} isOwnProfile={true} />

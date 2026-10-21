@@ -108,7 +108,7 @@
 </script>
 
 <svelte:head>
-	<title>Account Settings | GameLibrary</title>
+	<title>Account Settings | Game Library</title>
 </svelte:head>
 
 <div class="mx-auto max-w-3xl space-y-8">
@@ -124,7 +124,7 @@
 	{#if urlSuccess}
 		<div
 			role="status"
-			class="rounded-lg border border-emerald-800/80 bg-emerald-950/60 px-4 py-3 text-sm text-emerald-200"
+			class="rounded-lg border border-emerald-950 bg-emerald-200 px-4 py-3 text-sm text-emerald-950"
 		>
 			{urlSuccess}
 		</div>
