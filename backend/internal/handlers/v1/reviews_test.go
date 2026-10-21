@@ -72,7 +72,7 @@ func createTestReviewer(t *testing.T, db *database.Queries, username string, ema
 	ctx := context.Background()
 	user, err := db.CreateUser(ctx, database.CreateUserParams{
 		Username:     username,
-		Email:        email,
+		Email:        pgtype.Text{String: email, Valid: true},
 		PasswordHash: pgtype.Text{String: "hashedPassword", Valid: true},
 	})
 	require.NoError(t, err)

@@ -28,7 +28,7 @@ RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at,
 
 type CreateUserParams struct {
 	Username     string      `json:"username"`
-	Email        string      `json:"email"`
+	Email        pgtype.Text `json:"email"`
 	PasswordHash pgtype.Text `json:"password_hash"`
 	AvatarUrl    pgtype.Text `json:"avatar_url"`
 }

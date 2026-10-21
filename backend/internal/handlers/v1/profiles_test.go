@@ -63,7 +63,7 @@ func seedProfileTestData(t *testing.T, db *database.Queries) (string, pgtype.UUI
 	username := "tester"
 	user, err := db.CreateUser(ctx, database.CreateUserParams{
 		Username:     username,
-		Email:        "tester@example.com",
+		Email:        pgtype.Text{String: "tester@example.com", Valid: true},
 		PasswordHash: pgtype.Text{String: "hashed_pw", Valid: true},
 		AvatarUrl:    pgtype.Text{String: "http://example.com/avatar.png", Valid: true},
 	})

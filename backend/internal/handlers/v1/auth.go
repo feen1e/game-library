@@ -22,6 +22,7 @@ type AuthHandler struct {
 	DB          *database.Queries
 	Pool        *pgxpool.Pool
 	RedisClient *redis.Client
+	FrontendURL string
 }
 
 var argonParams = argon2id.Params{ // https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#argon2id
@@ -65,9 +66,9 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 		if isAlreadyLoggedIn {
 			// Ensures social account belongs to logged in user
 			if existingUser.ID != loggedInUserID {
-				return c.Redirect(http.StatusFound, "http://localhost:5173/settings?error=account_linked_elsewhere")
+				return c.Redirect(http.StatusFound, h.FrontendURL+"/settings?error=account_linked_elsewhere")
 			}
-			return c.Redirect(http.StatusFound, "http://localhost:5173/settings?success=already_linked")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/settings?success=already_linked")
 		}
 		finalUserID = existingUser.ID
 	} else if errors.Is(err, pgx.ErrNoRows) {
@@ -81,15 +82,15 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 			})
 			if err != nil {
 				c.Logger().Error("failed to link provider account to existing user", "error", err)
-				return c.Redirect(http.StatusFound, "http://localhost:5173/settings?error=link_failed")
+				return c.Redirect(http.StatusFound, h.FrontendURL+"/settings?error=link_failed")
 			}
-			return c.Redirect(http.StatusFound, "http://localhost:5137/settings?success=account_linked")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/settings?success=account_linked")
 		}
 		// Creates new user and account
 		tx, err := h.Pool.Begin(ctx)
 		if err != nil {
 			c.Logger().Error("Failed to start transaction:", "error", err)
-			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=server_error")
 		}
 		defer func() {
 			err := tx.Rollback(ctx)
@@ -109,7 +110,10 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 
 		newUser, err := qtx.CreateUser(ctx, database.CreateUserParams{
 			Username: auth.GenerateUniqueUsername(gothUser.NickName, ctx, h.DB),
-			Email:    safeEmail,
+			Email: pgtype.Text{
+				String: safeEmail,
+				Valid:  safeEmail != "",
+			},
 			AvatarUrl: pgtype.Text{
 				String: gothUser.AvatarURL,
 				Valid:  gothUser.AvatarURL != "",
@@ -117,7 +121,7 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 		})
 		if err != nil {
 			c.Logger().Error("Failed to insert new user:", "error", err)
-			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=account_creation_failed")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=account_creation_failed")
 		}
 
 		_, err = qtx.CreateAccount(ctx, database.CreateAccountParams{
@@ -127,29 +131,29 @@ func (h *AuthHandler) Callback(c *echo.Context) error {
 		})
 		if err != nil {
 			c.Logger().Error("Failed to link auth provider:", "error", err)
-			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=provider_link_failed")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=provider_link_failed")
 		}
 
 		if err := tx.Commit(ctx); err != nil {
 			c.Logger().Error("Failed to commit transaction:", "error", err)
-			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=server_error")
 		}
 		finalUserID = newUser.ID
 	} else {
 		// Another database error
 		c.Logger().Error("Error checking existing user:", "error", err)
-		return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=server_error")
+		return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=server_error")
 	}
 
 	if !isAlreadyLoggedIn {
 		err = auth.CreateSession(c, h.RedisClient, finalUserID)
 		if err != nil {
 			c.Logger().Error("Failed to set cookie", "error", err)
-			return c.Redirect(http.StatusFound, "http://localhost:5173/login?error=session_failed")
+			return c.Redirect(http.StatusFound, h.FrontendURL+"/login?error=session_failed")
 		}
 	}
 
-	return c.Redirect(http.StatusFound, "http://localhost:5173/")
+	return c.Redirect(http.StatusFound, h.FrontendURL+"/")
 }
 
 // POST /api/v1/auth/register
@@ -175,7 +179,10 @@ func (h *AuthHandler) Register(c *echo.Context) error {
 
 	newUser, err := h.DB.CreateUser(context, database.CreateUserParams{
 		Username: request.Username,
-		Email:    safeEmail,
+		Email: pgtype.Text{
+			String: safeEmail,
+			Valid:  safeEmail != "",
+		},
 		PasswordHash: pgtype.Text{
 			String: hash,
 			Valid:  true,
@@ -311,7 +318,7 @@ func (h *AuthHandler) getLoggedInUser(c *echo.Context) (pgtype.UUID, bool) {
 	}
 
 	ctx := c.Request().Context()
-	userIDString, err := h.RedisClient.Get(ctx, "session"+cookie.Value).Result()
+	userIDString, err := h.RedisClient.Get(ctx, "session:"+cookie.Value).Result()
 	if err != nil {
 		return pgtype.UUID{}, false
 	}

@@ -71,7 +71,7 @@ func seedUser(t *testing.T, db *database.Queries) string {
 	ctx := context.Background()
 	user, err := db.CreateUser(ctx, database.CreateUserParams{
 		Username:     "log-tester",
-		Email:        "log-tester@example.com",
+		Email:        pgtype.Text{String: "log-tester@example.com", Valid: true},
 		PasswordHash: pgtype.Text{String: "hash", Valid: true},
 	})
 	require.NoError(t, err)

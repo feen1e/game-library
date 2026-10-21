@@ -114,6 +114,7 @@ func main() {
 		Pool:        pool,
 		DB:          dbQueries,
 		RedisClient: redisClient,
+		FrontendURL: os.Getenv("FRONTEND_URL"),
 	}
 
 	gameHandler := &v1.GameHandler{

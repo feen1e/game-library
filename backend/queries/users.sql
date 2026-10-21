@@ -6,9 +6,9 @@ INSERT INTO users (
     avatar_url
 ) VALUES (
     sqlc.arg(username),
-    LOWER(sqlc.arg(email)),
-    sqlc.arg(password_hash),
-    sqlc.arg(avatar_url)
+    LOWER(sqlc.narg(email)),
+    sqlc.narg(password_hash),
+    sqlc.narg(avatar_url)
 )
 RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at;
 
