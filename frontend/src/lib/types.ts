@@ -109,7 +109,7 @@ export interface GameSummary {
 	id: number;
 	name: string;
 	cover_url?: string;
-	first_release_date?: number;
+	year?: number;
 }
 
 export interface GameDetails {

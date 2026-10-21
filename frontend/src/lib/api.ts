@@ -1,18 +1,19 @@
-import type {
-	ApiMessageResponse,
-	LibraryGameResult,
-	UserStatsResult,
-	ApiErrorResponse,
-	LoginRequest,
-	RegisterRequest,
-	SetCredentialsRequest,
-	UpsertGameLogRequest,
-	RatingDistributionResult,
-	SingleReview,
-	GetReviewsParams,
-	UserAuthInfo,
-	GameDetails,
-	UserGameLog
+import {
+	type ApiMessageResponse,
+	type LibraryGameResult,
+	type UserStatsResult,
+	type ApiErrorResponse,
+	type LoginRequest,
+	type RegisterRequest,
+	type SetCredentialsRequest,
+	type UpsertGameLogRequest,
+	type RatingDistributionResult,
+	type SingleReview,
+	type GetReviewsParams,
+	type UserAuthInfo,
+	type GameDetails,
+	type UserGameLog,
+	type GameSummary
 } from './types';
 
 export class ApiError extends Error {
@@ -90,7 +91,12 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 		},
 
 		games: {
-			getById: (game_id: number) => request<GameDetails>(`/games/${game_id}`)
+			getById: (game_id: number) => request<GameDetails>(`/games/${game_id}`),
+			search: (query: string) => {
+				const params = new URLSearchParams({ q: query });
+				console.log(params.toString());
+				return request<GameSummary[]>(`/games/search?${params.toString()}`);
+			}
 		},
 
 		logs: {
