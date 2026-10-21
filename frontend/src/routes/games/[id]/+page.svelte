@@ -84,7 +84,7 @@
 	async function fetchFilteredReviews(
 		newSort: ReviewSortMode = sortMode,
 		newPage: number = currentPage,
-		newRating: number | undefined = ratingFilter
+		newRating: number | undefined
 	) {
 		isLoadingReviews = true;
 		reviewsError = '';
@@ -182,7 +182,7 @@
 </script>
 
 <svelte:head>
-	<title>{data.game.title} | GameLibrary</title>
+	<title>{data.game.title} | Game Library</title>
 </svelte:head>
 
 <svelte:window onkeydown={handleKeydown} />
