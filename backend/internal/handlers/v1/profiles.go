@@ -147,9 +147,14 @@ func (h *ProfileHandler) fetchUserStats(ctx context.Context, userUUID pgtype.UUI
 		AvatarURL:          avatar,
 		Bio:                stats.Bio.String,
 		TotalGames:         stats.TotalGames,
-		PlayedGames:        stats.PlayedGames,
 		BacklogGames:       stats.BacklogGames,
+		PlayedGames:        stats.PlayedGames,
 		PlayingGames:       stats.PlayingGames,
+		CompletedGames:     stats.CompletedGames,
+		RetiredGames:       stats.RetiredGames,
+		ShelvedGames:       stats.ShelvedGames,
+		DroppedGames:       stats.DroppedGames,
+		WishlistGames:      stats.WishlistGames,
 		TotalPlaytimeHours: totalPlaytime,
 	}
 
