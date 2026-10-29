@@ -4,7 +4,7 @@ INSERT INTO accounts (
     provider,
     provider_user_id
 ) VALUES (
-    $1, $2, $3
+    @user_id, @provider, @provider_user_id
 )
 RETURNING id, user_id, provider, provider_user_id;
 
@@ -16,7 +16,7 @@ SELECT
     provider_user_id,
     created_at
 FROM accounts
-WHERE provider = $1 AND provider_user_id = $2;
+WHERE provider = @provider AND provider_user_id = @provider_user_id;
 
 -- name: GetUserByProviderAccount :one
 SELECT
@@ -30,7 +30,7 @@ SELECT
     u.updated_at
 FROM users u
 JOIN accounts a ON u.id = a.user_id
-WHERE a.provider = $1 AND a.provider_user_id = $2;
+WHERE a.provider = @provider AND a.provider_user_id = @provider_user_id;
 
 -- name: GetProviderAccountByProvider :one
 SELECT user_id, provider_user_id
@@ -40,10 +40,10 @@ WHERE user_id = sqlc.arg(user_id) AND provider = sqlc.arg(provider);
 -- name: GetUserLinkedProviders :many
 SELECT provider, created_at
 FROM accounts
-WHERE user_id = $1
+WHERE user_id = @user_id
 ORDER BY created_at ASC;
 
 -- name: GetUserAuthInfo :one
 SELECT email, (password_hash IS NOT NULL AND password_hash != '') AS has_password
 FROM users
-WHERE id = $1;
+WHERE id = @user_id;

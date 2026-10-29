@@ -110,8 +110,8 @@ type GetUserAuthInfoRow struct {
 	HasPassword pgtype.Bool `json:"has_password"`
 }
 
-func (q *Queries) GetUserAuthInfo(ctx context.Context, id pgtype.UUID) (GetUserAuthInfoRow, error) {
-	row := q.db.QueryRow(ctx, getUserAuthInfo, id)
+func (q *Queries) GetUserAuthInfo(ctx context.Context, userID pgtype.UUID) (GetUserAuthInfoRow, error) {
+	row := q.db.QueryRow(ctx, getUserAuthInfo, userID)
 	var i GetUserAuthInfoRow
 	err := row.Scan(&i.Email, &i.HasPassword)
 	return i, err

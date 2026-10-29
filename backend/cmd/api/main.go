@@ -162,6 +162,10 @@ func main() {
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
 	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
+	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
+	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)

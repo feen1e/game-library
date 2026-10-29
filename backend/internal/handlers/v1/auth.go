@@ -292,6 +292,19 @@ func (h *AuthHandler) SetCredentials(c *echo.Context) error {
 	}
 
 	ctx := c.Request().Context()
+
+	user, err := h.DB.GetUserCredentials(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch user in SetCredentials", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if user.PasswordHash.Valid && user.PasswordHash.String != "" {
+		return c.JSON(http.StatusConflict, map[string]string{
+			"error": "Credentials are already set. Use the change email or password endpoints instead.",
+		})
+	}
+
 	err = h.DB.UpdateUserCredentials(ctx, database.UpdateUserCredentialsParams{
 		UserID: userUUID,
 		Email: pgtype.Text{
@@ -309,6 +322,145 @@ func (h *AuthHandler) SetCredentials(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, map[string]string{"message": "Credentials set successfully"})
+}
+
+// PATCH /api/v1/me/username
+func (h *AuthHandler) ChangeUsername(c *echo.Context) error {
+	var req ChangeUsernameRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Username doesn't meet requirements"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	err := h.DB.UpdateUsername(ctx, database.UpdateUsernameParams{
+		UserID:   userUUID,
+		Username: strings.TrimSpace(req.Username),
+	})
+	if err != nil {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "Username is already in use"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Username updated successfully"})
+}
+
+// PATCH /api/v1/me/email
+func (h *AuthHandler) ChangeEmail(c *echo.Context) error {
+	var req ChangeEmailRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid email or missing password"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	user, err := h.DB.GetUserCredentials(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch user in ChangeEmail", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if !user.PasswordHash.Valid || user.PasswordHash.String == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "Please set an initial email and password before changing your email",
+		})
+	}
+
+	match, err := argon2id.ComparePasswordAndHash(req.CurrentPassword, user.PasswordHash.String)
+	if err != nil {
+		c.Logger().Error("Argon2id comparison error", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+	if !match {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Incorrect current password"})
+	}
+
+	err = h.DB.UpdateUserEmail(ctx, database.UpdateUserEmailParams{
+		UserID: userUUID,
+		Email: pgtype.Text{
+			String: strings.ToLower(strings.TrimSpace(req.Email)),
+			Valid:  true,
+		},
+	})
+	if err != nil {
+		return c.JSON(http.StatusConflict, map[string]string{"error": "Email is already in use"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Email updated successfully"})
+}
+
+// PATCH /api/v1/me/password
+func (h *AuthHandler) ChangePassword(c *echo.Context) error {
+	var req ChangePasswordRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Password doesn't meet requirements"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	user, err := h.DB.GetUserCredentials(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch user in ChangePassword", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if !user.PasswordHash.Valid || user.PasswordHash.String == "" {
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "No password set for this account. Use set credentials instead.",
+		})
+	}
+
+	match, err := argon2id.ComparePasswordAndHash(req.CurrentPassword, user.PasswordHash.String)
+	if err != nil {
+		c.Logger().Error("Argon2id comparison error", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+	if !match {
+		return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Incorrect current password"})
+	}
+
+	newHash, err := argon2id.CreateHash(req.NewPassword, &argonParams)
+	if err != nil {
+		c.Logger().Error("Failed to hash new password", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	err = h.DB.UpdateUserPassword(ctx, database.UpdateUserPasswordParams{
+		UserID: userUUID,
+		PasswordHash: pgtype.Text{
+			String: newHash,
+			Valid:  true,
+		},
+	})
+	if err != nil {
+		c.Logger().Error("Failed to update user password", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to update password"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Password updated successfully"})
 }
 
 func (h *AuthHandler) getLoggedInUser(c *echo.Context) (pgtype.UUID, bool) {
