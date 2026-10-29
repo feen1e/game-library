@@ -39,7 +39,11 @@
 		try {
 			const res = await api.games.search(q);
 			if (requestId !== latestRequest) return;
-			results = res;
+			results = res.sort((a, b) => {
+				if (!a.release_date) return 1;
+				if (!b.release_date) return -1;
+				return b.release_date.localeCompare(a.release_date);
+			});
 			searchedQuery = q;
 			hasSearched = true;
 		} catch (err) {

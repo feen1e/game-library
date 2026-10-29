@@ -79,19 +79,16 @@
 		return counts;
 	});
 
-	// TODO: replace once api returns it
-	const PLACEHOLDER = '–';
-
 	let statItems = $derived([
 		{ label: 'Total games', value: String(stats.total_games) },
-		{ label: 'Playing', value: String(stats.playing_games) },
-		{ label: 'Played', value: String(stats.played_games) },
-		{ label: 'Completed', value: PLACEHOLDER },
 		{ label: 'Backlog', value: String(stats.backlog_games) },
-		{ label: 'Wishlist', value: String(tabCounts.wishlist) },
-		{ label: 'Shelved', value: PLACEHOLDER },
-		{ label: 'Retired', value: PLACEHOLDER },
-		{ label: 'Dropped', value: String(tabCounts.dropped) },
+		{ label: 'Played', value: String(stats.played_games) },
+		{ label: 'Playing', value: String(stats.playing_games) },
+		{ label: 'Completed', value: String(stats.completed_games) },
+		{ label: 'Retired', value: String(stats.retired_games) },
+		{ label: 'Shelved', value: String(stats.shelved_games) },
+		{ label: 'Dropped', value: String(stats.dropped_games) },
+		{ label: 'Wishlist', value: String(stats.wishlist_games) },
 		{ label: 'Hours logged', value: `${stats.total_playtime_hours.toFixed(1)}h` }
 	]);
 

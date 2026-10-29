@@ -36,9 +36,14 @@ export interface UserStatsResult {
 	avatar_url?: string | null;
 	bio: string;
 	total_games: number;
-	played_games: number;
 	backlog_games: number;
 	playing_games: number;
+	played_games: number;
+	completed_games: number;
+	retired_games: number;
+	shelved_games: number;
+	dropped_games: number;
+	wishlist_games: number;
 	total_playtime_hours: number;
 }
 
@@ -109,6 +114,7 @@ export interface GameSummary {
 	id: number;
 	name: string;
 	cover_url?: string;
+	release_date?: string | null;
 	year?: number;
 }
 
