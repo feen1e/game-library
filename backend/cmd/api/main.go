@@ -140,6 +140,11 @@ func main() {
 		DB: dbQueries,
 	}
 
+	listHandler := &v1.ListHandler{
+		DB:   dbQueries,
+		Pool: pool,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
@@ -185,12 +190,26 @@ func main() {
 	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
 	v1requiredAuth.GET("/profile/:username", profileHandler.GetProfile)
 	v1requiredAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
+	v1requiredAuth.GET("/profile/:username/favorites", listHandler.GetUserFavorites)
+	v1requiredAuth.GET("/profile/:username/lists", listHandler.GetUserLists)
 
 	// ratings & reviews
 	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
 	v1optionalAuth.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
 	v1requiredAuth.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
 	v1requiredAuth.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+
+	// lists and favorites
+	v1api.GET("/lists/:list_id", listHandler.GetListDetails)
+	v1requiredAuth.GET("/me/favorites", listHandler.GetMyFavorites)
+	v1requiredAuth.PUT("/me/favorites", listHandler.SetMyFavorites)
+	v1requiredAuth.GET("/me/lists", listHandler.GetMyLists)
+	v1requiredAuth.POST("/me/lists", listHandler.CreateList)
+	v1requiredAuth.PATCH("/me/lists/:list_id", listHandler.UpdateList)
+	v1requiredAuth.DELETE("/me/lists/:list_id", listHandler.DeleteList)
+	v1requiredAuth.POST("/me/lists/:list_id/games", listHandler.AddGameToList)
+	v1requiredAuth.DELETE("/me/lists/:list_id/games/:game_id", listHandler.RemoveGameFromList)
+	v1requiredAuth.PUT("/me/lists/:list_id/games/reorder", listHandler.ReorderListGames)
 
 	asynqServer := asynq.NewServer(
 		asynqRedisOptions,
