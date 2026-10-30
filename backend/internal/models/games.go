@@ -45,7 +45,7 @@ type IGDBGameDetails struct {
 	Name              string           `json:"name"`
 	Summary           string           `json:"summary"`
 	Storyline         string           `json:"storyline"`
-	FirstReleaseDate  int64            `json:"frist_release_date"`
+	FirstReleaseDate  int64            `json:"first_release_date"`
 	Cover             IGDBCover        `json:"cover"`
 	Genres            []IGDBItem       `json:"genres"`
 	Platforms         []IGDBItem       `json:"platforms"`

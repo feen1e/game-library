@@ -145,6 +145,10 @@ func main() {
 		Pool: pool,
 	}
 
+	followsHandler := &v1.FollowsHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
@@ -166,7 +170,6 @@ func main() {
 	v1api.POST("/auth/register", authHandler.Register)
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
-	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
 	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
 	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
 	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
@@ -219,6 +222,18 @@ func main() {
 	v1requiredAuth.POST("/me/lists/:list_id/games", listHandler.AddGameToList)
 	v1requiredAuth.DELETE("/me/lists/:list_id/games/:game_id", listHandler.RemoveGameFromList)
 	v1requiredAuth.PUT("/me/lists/:list_id/games/reorder", listHandler.ReorderListGames)
+
+	// follows and feed
+	v1requiredAuth.GET("/me/follow-stats", followsHandler.GetMyFollowStats)
+	v1requiredAuth.GET("/me/followers", followsHandler.GetMyFollowers)
+	v1requiredAuth.GET("/me/following", followsHandler.GetMyFollowing)
+	v1requiredAuth.GET("/profile/:username/follow-stats", followsHandler.GetFollowStats)
+	v1requiredAuth.GET("/profile/:username/followers", followsHandler.GetFollowers)
+	v1requiredAuth.GET("/profile/:username/following", followsHandler.GetFollowing)
+	v1requiredAuth.POST("/profile/:username/follow", followsHandler.FollowUser)
+	v1requiredAuth.DELETE("/profile/:username/follow", followsHandler.UnfollowUser)
+	v1requiredAuth.GET("/me/feed/recent", followsHandler.GetMyRecentFeed)
+	v1requiredAuth.GET("/me/feed", followsHandler.GetMyFeed)
 
 	asynqServer := asynq.NewServer(
 		asynqRedisOptions,
