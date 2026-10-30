@@ -1,20 +1,12 @@
 import { redirect } from '@sveltejs/kit';
+import type { PageLoad } from '../$types';
 import { resolve } from '$app/paths';
 import { createApiClient } from '#lib/api.ts';
-import type { PageLoad } from './$types';
 
-export const load: PageLoad = async ({ parent, fetch, depends }) => {
+export const load: PageLoad = async ({ parent, fetch }) => {
 	const { user } = await parent();
-	if (!user) {
-		throw redirect(302, resolve('/login'));
-	}
+	if (!user) redirect(303, resolve('/login'));
 
-	depends('app:my-library');
-	const client = createApiClient(fetch);
-	const library = await client.profile.getMyLibrary();
-
-	return {
-		stats: user,
-		library
-	};
+	const library = await createApiClient(fetch).profile.getMyLibrary();
+	return { user, library };
 };

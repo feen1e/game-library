@@ -13,7 +13,12 @@ import {
 	type UserAuthInfo,
 	type GameDetails,
 	type UserGameLog,
-	type GameSummary
+	type GameSummary,
+	type FollowStatsResult,
+	type UserReviewResult,
+	type ChangeEmailRequest,
+	type ChangePasswordRequest,
+	type ChangeUsernameRequest
 } from './types';
 
 export class ApiError extends Error {
@@ -77,6 +82,24 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ApiMessageResponse>('/me/credentials', {
 					method: 'POST',
 					body: JSON.stringify(body)
+				}),
+
+			changeUsername: (body: ChangeUsernameRequest) =>
+				request<ApiMessageResponse>('/me/username', {
+					method: 'PATCH',
+					body: JSON.stringify(body)
+				}),
+
+			changeEmail: (body: ChangeEmailRequest) =>
+				request<ApiMessageResponse>('/me/email', {
+					method: 'PATCH',
+					body: JSON.stringify(body)
+				}),
+
+			changePassword: (body: ChangePasswordRequest) =>
+				request<ApiMessageResponse>('/me/password', {
+					method: 'PATCH',
+					body: JSON.stringify(body)
 				})
 		},
 
@@ -84,17 +107,35 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			getMe: () => request<UserStatsResult>('/me'),
 			getMyAuthInfo: () => request<UserAuthInfo>('/me/accounts'),
 			getMyLibrary: () => request<LibraryGameResult[]>('/me/library'),
+			getMyFollowStats: () => request<FollowStatsResult>('/me/follow-stats'),
+			getMyRecentLibrary: () => request<LibraryGameResult[]>('/me/library/recent'),
+			getMyRecentReviews: () => request<UserReviewResult[]>('/me/reviews/recent'),
+
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),
 			getLibraryByUsername: (username: string) =>
-				request<LibraryGameResult[]>(`/profile/${encodeURIComponent(username)}/library`)
+				request<LibraryGameResult[]>(`/profile/${encodeURIComponent(username)}/library`),
+			getFollowStats: (username: string) =>
+				request<FollowStatsResult>(`/profile/${encodeURIComponent(username)}/follow-stats`),
+			getRecentLibrary: (username: string) =>
+				request<LibraryGameResult[]>(`/profile/${encodeURIComponent(username)}/library/recent`),
+			getRecentReviews: (username: string) =>
+				request<UserReviewResult[]>(`/profile/${encodeURIComponent(username)}/reviews/recent`),
+			follow: (username: string) =>
+				request<ApiMessageResponse>(`/profile/${encodeURIComponent(username)}/follow`, {
+					method: 'POST'
+				}),
+			unfollow: (username: string) =>
+				request<ApiMessageResponse>(`/profile/${encodeURIComponent(username)}/follow`, {
+					method: 'DELETE'
+				})
 		},
 
 		games: {
 			getById: (game_id: number) => request<GameDetails>(`/games/${game_id}`),
 			search: (query: string) => {
 				const params = new URLSearchParams({ q: query });
-				console.log(params.toString());
+				// console.log(params.toString());
 				return request<GameSummary[]>(`/games/search?${params.toString()}`);
 			}
 		},

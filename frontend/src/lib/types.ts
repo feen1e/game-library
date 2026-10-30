@@ -30,6 +30,20 @@ export interface SetCredentialsRequest {
 	password: string;
 }
 
+export interface ChangeUsernameRequest {
+	username: string;
+}
+
+export interface ChangeEmailRequest {
+	email: string;
+	current_password: string;
+}
+
+export interface ChangePasswordRequest {
+	current_password: string;
+	new_password: string;
+}
+
 // profile and library
 export interface UserStatsResult {
 	username: string;
@@ -94,7 +108,7 @@ export interface SingleReview {
 	user_id: string;
 	username: string;
 	avatar_url?: string | null;
-	rating?: string | null;
+	rating?: number | null;
 	review: string;
 	contains_spoiler: boolean;
 	kudos_count: number;
@@ -128,4 +142,21 @@ export interface GameDetails {
 	platforms?: string[];
 	developers?: string[];
 	screenshots?: string[];
+}
+
+// follows
+export interface FollowStatsResult {
+	followers_count: number;
+	following_count: number;
+	is_following: boolean;
+}
+
+export interface UserReviewResult {
+	game_id: number;
+	game_title: string;
+	cover_url: string;
+	rating?: number | null;
+	review: string;
+	contains_spoiler: boolean;
+	updated_at: string;
 }
