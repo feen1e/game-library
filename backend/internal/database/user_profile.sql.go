@@ -64,6 +64,174 @@ func (q *Queries) GetUserLibrary(ctx context.Context, userID pgtype.UUID) ([]Get
 	return items, nil
 }
 
+const getUserRecentLibrary = `-- name: GetUserRecentLibrary :many
+SELECT
+    g.id,
+    g.title,
+    g.cover_id,
+    ul.status,
+    ul.rating,
+    ul.playtime,
+    ul.updated_at
+FROM user_logs ul
+JOIN games g ON ul.game_id = g.id
+WHERE ul.user_id = $1
+ORDER BY ul.updated_at DESC
+LIMIT 10
+`
+
+type GetUserRecentLibraryRow struct {
+	ID        int64              `json:"id"`
+	Title     string             `json:"title"`
+	CoverID   pgtype.Text        `json:"cover_id"`
+	Status    LogStatus          `json:"status"`
+	Rating    pgtype.Int2        `json:"rating"`
+	Playtime  pgtype.Numeric     `json:"playtime"`
+	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetUserRecentLibrary(ctx context.Context, userID pgtype.UUID) ([]GetUserRecentLibraryRow, error) {
+	rows, err := q.db.Query(ctx, getUserRecentLibrary, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserRecentLibraryRow
+	for rows.Next() {
+		var i GetUserRecentLibraryRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.CoverID,
+			&i.Status,
+			&i.Rating,
+			&i.Playtime,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserRecentLists = `-- name: GetUserRecentLists :many
+SELECT
+    l.id,
+    l.title,
+    l.description,
+    l.created_at,
+    l.updated_at,
+    COUNT(lg.game_id)::int4 AS game_count
+FROM lists l
+LEFT JOIN list_games lg ON l.id = lg.list_id
+WHERE l.user_id = $1
+GROUP BY l.id
+ORDER BY l.updated_at DESC
+LIMIT 10
+`
+
+type GetUserRecentListsRow struct {
+	ID          pgtype.UUID        `json:"id"`
+	Title       string             `json:"title"`
+	Description pgtype.Text        `json:"description"`
+	CreatedAt   pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt   pgtype.Timestamptz `json:"updated_at"`
+	GameCount   int32              `json:"game_count"`
+}
+
+func (q *Queries) GetUserRecentLists(ctx context.Context, userID pgtype.UUID) ([]GetUserRecentListsRow, error) {
+	rows, err := q.db.Query(ctx, getUserRecentLists, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserRecentListsRow
+	for rows.Next() {
+		var i GetUserRecentListsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.GameCount,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserReviews = `-- name: GetUserReviews :many
+SELECT
+    g.id AS game_id,
+    g.title AS game_title,
+    g.cover_id,
+    ul.rating,
+    ul.review,
+    ul.contains_spoiler,
+    ul.updated_at
+FROM user_logs ul
+JOIN games g ON ul.game_id = g.id
+WHERE ul.user_id = $1
+  AND ul.review IS NOT NULL
+  AND TRIM(ul.review) != ''
+ORDER BY ul.updated_at DESC
+LIMIT $3 OFFSET $2
+`
+
+type GetUserReviewsParams struct {
+	UserID       pgtype.UUID `json:"user_id"`
+	ReviewOffset int32       `json:"review_offset"`
+	ReviewLimit  int32       `json:"review_limit"`
+}
+
+type GetUserReviewsRow struct {
+	GameID          int64              `json:"game_id"`
+	GameTitle       string             `json:"game_title"`
+	CoverID         pgtype.Text        `json:"cover_id"`
+	Rating          pgtype.Int2        `json:"rating"`
+	Review          pgtype.Text        `json:"review"`
+	ContainsSpoiler bool               `json:"contains_spoiler"`
+	UpdatedAt       pgtype.Timestamptz `json:"updated_at"`
+}
+
+func (q *Queries) GetUserReviews(ctx context.Context, arg GetUserReviewsParams) ([]GetUserReviewsRow, error) {
+	rows, err := q.db.Query(ctx, getUserReviews, arg.UserID, arg.ReviewOffset, arg.ReviewLimit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserReviewsRow
+	for rows.Next() {
+		var i GetUserReviewsRow
+		if err := rows.Scan(
+			&i.GameID,
+			&i.GameTitle,
+			&i.CoverID,
+			&i.Rating,
+			&i.Review,
+			&i.ContainsSpoiler,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const getUserStats = `-- name: GetUserStats :one
 SELECT
     u.id,

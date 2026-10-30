@@ -188,10 +188,19 @@ func main() {
 	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
 	v1requiredAuth.GET("/me/library", profileHandler.GetMyLibrary)
 	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
+	v1requiredAuth.GET("/me/library/recent", profileHandler.GetMyRecentLibrary)
+	v1requiredAuth.GET("/me/lists/recent", profileHandler.GetMyRecentLists)
+	v1requiredAuth.GET("/me/reviews/recent", profileHandler.GetMyRecentReviews)
+	v1requiredAuth.GET("/me/reviews", profileHandler.GetMyReviews)
+
 	v1requiredAuth.GET("/profile/:username", profileHandler.GetProfile)
 	v1requiredAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
 	v1requiredAuth.GET("/profile/:username/favorites", listHandler.GetUserFavorites)
 	v1requiredAuth.GET("/profile/:username/lists", listHandler.GetUserLists)
+	v1requiredAuth.GET("/profile/:username/reviews", profileHandler.GetReviews)
+	v1requiredAuth.GET("/profile/:username/library/recent", profileHandler.GetRecentLibrary)
+	v1requiredAuth.GET("/profile/:username/lists/recent", profileHandler.GetRecentLists)
+	v1requiredAuth.GET("/profile/:username/reviews/recent", profileHandler.GetRecentReviews)
 
 	// ratings & reviews
 	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
