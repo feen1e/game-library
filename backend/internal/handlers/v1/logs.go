@@ -113,3 +113,29 @@ func (h *LogHandler) DeleteLog(c *echo.Context) error {
 
 	return c.JSON(http.StatusOK, map[string]string{"message": "Log deleted successfully"})
 }
+
+func (h *LogHandler) GetLog(c *echo.Context) error {
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		c.Logger().Error("Failed to parse user UUID from context", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	gameIDString := c.Param("game_id")
+	gameID, err := strconv.ParseInt(gameIDString, 10, 64)
+	if err != nil || gameID < 0 {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid game ID"})
+	}
+
+	ctx := c.Request().Context()
+	log, err := h.DB.GetUserLogForGame(ctx, database.GetUserLogForGameParams{
+		UserID: userUUID,
+		GameID: gameID,
+	})
+
+	if err != nil {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "Log not found"})
+	}
+	return c.JSON(http.StatusOK, log)
+}

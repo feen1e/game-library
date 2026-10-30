@@ -71,9 +71,14 @@ SELECT
     u.avatar_url,
     u.bio,
     COUNT(l.game_id)::int AS total_games,
-    COUNT(CASE WHEN l.status = 'played' THEN 1 END)::int AS played_games,
     COUNT(CASE WHEN l.status = 'backlog' THEN 1 END)::int AS backlog_games,
+    COUNT(CASE WHEN l.status = 'played' THEN 1 END)::int AS played_games,
     COUNT(CASE WHEN l.status = 'playing' THEN 1 END)::int AS playing_games,
+    COUNT(CASE WHEN l.status = 'completed' THEN 1 END)::int AS completed_games,
+    COUNT(CASE WHEN l.status = 'retired' THEN 1 END)::int AS retired_games,
+    COUNT(CASE WHEN l.status = 'shelved' THEN 1 END)::int AS shelved_games,
+    COUNT(CASE WHEN l.status = 'dropped' THEN 1 END)::int AS dropped_games,
+    COUNT(CASE WHEN l.status = 'wishlist' THEN 1 END)::int AS wishlist_games,
     COALESCE(SUM(l.playtime), 0)::numeric AS total_playtime_hours
 FROM users u
 LEFT JOIN user_logs l ON u.id = l.user_id
@@ -87,9 +92,14 @@ type GetUserStatsRow struct {
 	AvatarUrl          pgtype.Text    `json:"avatar_url"`
 	Bio                pgtype.Text    `json:"bio"`
 	TotalGames         int32          `json:"total_games"`
-	PlayedGames        int32          `json:"played_games"`
 	BacklogGames       int32          `json:"backlog_games"`
+	PlayedGames        int32          `json:"played_games"`
 	PlayingGames       int32          `json:"playing_games"`
+	CompletedGames     int32          `json:"completed_games"`
+	RetiredGames       int32          `json:"retired_games"`
+	ShelvedGames       int32          `json:"shelved_games"`
+	DroppedGames       int32          `json:"dropped_games"`
+	WishlistGames      int32          `json:"wishlist_games"`
 	TotalPlaytimeHours pgtype.Numeric `json:"total_playtime_hours"`
 }
 
@@ -102,9 +112,14 @@ func (q *Queries) GetUserStats(ctx context.Context, userID pgtype.UUID) (GetUser
 		&i.AvatarUrl,
 		&i.Bio,
 		&i.TotalGames,
-		&i.PlayedGames,
 		&i.BacklogGames,
+		&i.PlayedGames,
 		&i.PlayingGames,
+		&i.CompletedGames,
+		&i.RetiredGames,
+		&i.ShelvedGames,
+		&i.DroppedGames,
+		&i.WishlistGames,
 		&i.TotalPlaytimeHours,
 	)
 	return i, err

@@ -394,7 +394,9 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 	t.Run("Login fails with OAuth user that does not have a password", func(t *testing.T) {
 		_, err := env.DB.CreateUser(context.Background(), database.CreateUserParams{
 			Username: "oauth_only_user",
-			Email:    "oauth@example.com",
+			Email: pgtype.Text{
+				String: "oauth@example.com",
+				Valid:  true},
 			PasswordHash: pgtype.Text{
 				String: "",
 				Valid:  false,
@@ -456,7 +458,7 @@ func TestAuthHandler_SetCredentials(t *testing.T) {
 	ctx := context.Background()
 	user, err := env.DB.CreateUser(ctx, database.CreateUserParams{
 		Username:     "socialuser",
-		Email:        "social@example.com",
+		Email:        pgtype.Text{String: "social@example.com", Valid: true},
 		PasswordHash: pgtype.Text{Valid: false},
 	})
 	require.NoError(t, err)

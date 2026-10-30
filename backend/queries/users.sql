@@ -6,9 +6,9 @@ INSERT INTO users (
     avatar_url
 ) VALUES (
     sqlc.arg(username),
-    LOWER(sqlc.arg(email)),
-    sqlc.arg(password_hash),
-    sqlc.arg(avatar_url)
+    LOWER(sqlc.narg(email)),
+    sqlc.narg(password_hash),
+    sqlc.narg(avatar_url)
 )
 RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at, updated_at;
 
@@ -53,3 +53,23 @@ SELECT
     role
 FROM users
 WHERE LOWER(username) = LOWER(sqlc.arg(identifier)) OR LOWER(email) = LOWER(sqlc.arg(identifier));
+
+-- name: GetUserCredentials :one
+SELECT id, username, email, password_hash
+FROM users
+WHERE id = @user_id;
+
+-- name: UpdateUsername :exec
+UPDATE users
+SET username = @username
+WHERE id = @user_id;
+
+-- name: UpdateUserEmail :exec
+UPDATE users
+SET email = LOWER(sqlc.narg(email))
+WHERE id = @user_id;
+
+-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = @password_hash
+WHERE id = @user_id;

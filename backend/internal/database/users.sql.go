@@ -28,7 +28,7 @@ RETURNING id, username, email, password_hash, avatar_url, bio, role, created_at,
 
 type CreateUserParams struct {
 	Username     string      `json:"username"`
-	Email        string      `json:"email"`
+	Email        pgtype.Text `json:"email"`
 	PasswordHash pgtype.Text `json:"password_hash"`
 	AvatarUrl    pgtype.Text `json:"avatar_url"`
 }
@@ -163,6 +163,31 @@ func (q *Queries) GetUserByUsername(ctx context.Context, username string) (GetUs
 	return i, err
 }
 
+const getUserCredentials = `-- name: GetUserCredentials :one
+SELECT id, username, email, password_hash
+FROM users
+WHERE id = $1
+`
+
+type GetUserCredentialsRow struct {
+	ID           pgtype.UUID `json:"id"`
+	Username     string      `json:"username"`
+	Email        pgtype.Text `json:"email"`
+	PasswordHash pgtype.Text `json:"password_hash"`
+}
+
+func (q *Queries) GetUserCredentials(ctx context.Context, userID pgtype.UUID) (GetUserCredentialsRow, error) {
+	row := q.db.QueryRow(ctx, getUserCredentials, userID)
+	var i GetUserCredentialsRow
+	err := row.Scan(
+		&i.ID,
+		&i.Username,
+		&i.Email,
+		&i.PasswordHash,
+	)
+	return i, err
+}
+
 const updateUserCredentials = `-- name: UpdateUserCredentials :exec
 UPDATE users
 SET
@@ -180,5 +205,53 @@ type UpdateUserCredentialsParams struct {
 
 func (q *Queries) UpdateUserCredentials(ctx context.Context, arg UpdateUserCredentialsParams) error {
 	_, err := q.db.Exec(ctx, updateUserCredentials, arg.Email, arg.PasswordHash, arg.UserID)
+	return err
+}
+
+const updateUserEmail = `-- name: UpdateUserEmail :exec
+UPDATE users
+SET email = LOWER($1)
+WHERE id = $2
+`
+
+type UpdateUserEmailParams struct {
+	Email  pgtype.Text `json:"email"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateUserEmail(ctx context.Context, arg UpdateUserEmailParams) error {
+	_, err := q.db.Exec(ctx, updateUserEmail, arg.Email, arg.UserID)
+	return err
+}
+
+const updateUserPassword = `-- name: UpdateUserPassword :exec
+UPDATE users
+SET password_hash = $1
+WHERE id = $2
+`
+
+type UpdateUserPasswordParams struct {
+	PasswordHash pgtype.Text `json:"password_hash"`
+	UserID       pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateUserPassword(ctx context.Context, arg UpdateUserPasswordParams) error {
+	_, err := q.db.Exec(ctx, updateUserPassword, arg.PasswordHash, arg.UserID)
+	return err
+}
+
+const updateUsername = `-- name: UpdateUsername :exec
+UPDATE users
+SET username = $1
+WHERE id = $2
+`
+
+type UpdateUsernameParams struct {
+	Username string      `json:"username"`
+	UserID   pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateUsername(ctx context.Context, arg UpdateUsernameParams) error {
+	_, err := q.db.Exec(ctx, updateUsername, arg.Username, arg.UserID)
 	return err
 }

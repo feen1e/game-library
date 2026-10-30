@@ -16,6 +16,14 @@ export default defineConfig({
 			adapter: adapter()
 		})
 	],
+	server: {
+		proxy: {
+			'/api': {
+				target: 'http://localhost:1323',
+				changeOrigin: true
+			}
+		}
+	},
 	test: {
 		expect: { requireAssertions: true },
 		projects: [

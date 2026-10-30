@@ -5,9 +5,14 @@ SELECT
     u.avatar_url,
     u.bio,
     COUNT(l.game_id)::int AS total_games,
-    COUNT(CASE WHEN l.status = 'played' THEN 1 END)::int AS played_games,
     COUNT(CASE WHEN l.status = 'backlog' THEN 1 END)::int AS backlog_games,
+    COUNT(CASE WHEN l.status = 'played' THEN 1 END)::int AS played_games,
     COUNT(CASE WHEN l.status = 'playing' THEN 1 END)::int AS playing_games,
+    COUNT(CASE WHEN l.status = 'completed' THEN 1 END)::int AS completed_games,
+    COUNT(CASE WHEN l.status = 'retired' THEN 1 END)::int AS retired_games,
+    COUNT(CASE WHEN l.status = 'shelved' THEN 1 END)::int AS shelved_games,
+    COUNT(CASE WHEN l.status = 'dropped' THEN 1 END)::int AS dropped_games,
+    COUNT(CASE WHEN l.status = 'wishlist' THEN 1 END)::int AS wishlist_games,
     COALESCE(SUM(l.playtime), 0)::numeric AS total_playtime_hours
 FROM users u
 LEFT JOIN user_logs l ON u.id = l.user_id

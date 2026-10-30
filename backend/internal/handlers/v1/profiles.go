@@ -91,6 +91,39 @@ func (h *ProfileHandler) GetLibrary(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
+// GET /api/v1/me/accounts
+func (h *ProfileHandler) GetMyAuthInfo(c *echo.Context) error {
+	ctx := c.Request().Context()
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Invalid user ID"})
+	}
+
+	authInfo, err := h.DB.GetUserAuthInfo(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("failed to fetch user auth info", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to load account info"})
+	}
+
+	accounts, err := h.DB.GetUserLinkedProviders(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("failed to fetch linked providers", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to load linked accounts"})
+	}
+
+	providers := make([]string, 0, len(accounts))
+	for _, acc := range accounts {
+		providers = append(providers, string(acc.Provider))
+	}
+
+	return c.JSON(http.StatusOK, models.AuthInfoResponse{
+		Email:           authInfo.Email.String,
+		HasPassword:     authInfo.HasPassword.Bool,
+		LinkedProviders: providers,
+	})
+}
+
 func (h *ProfileHandler) fetchUserStats(ctx context.Context, userUUID pgtype.UUID) (models.UserStatsResult, error) {
 	stats, err := h.DB.GetUserStats(ctx, userUUID)
 	if err != nil {
@@ -114,9 +147,14 @@ func (h *ProfileHandler) fetchUserStats(ctx context.Context, userUUID pgtype.UUI
 		AvatarURL:          avatar,
 		Bio:                stats.Bio.String,
 		TotalGames:         stats.TotalGames,
-		PlayedGames:        stats.PlayedGames,
 		BacklogGames:       stats.BacklogGames,
+		PlayedGames:        stats.PlayedGames,
 		PlayingGames:       stats.PlayingGames,
+		CompletedGames:     stats.CompletedGames,
+		RetiredGames:       stats.RetiredGames,
+		ShelvedGames:       stats.ShelvedGames,
+		DroppedGames:       stats.DroppedGames,
+		WishlistGames:      stats.WishlistGames,
 		TotalPlaytimeHours: totalPlaytime,
 	}
 

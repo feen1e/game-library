@@ -24,3 +24,17 @@ type CreateLogRequest struct {
 	Playtime        *string `json:"playtime,omitempty"`
 	ContainsSpoiler bool    `json:"contains_spoiler"`
 }
+
+type ChangeUsernameRequest struct {
+	Username string `json:"username" validate:"required,username,min=3,max=32"`
+}
+
+type ChangeEmailRequest struct {
+	Email           string `json:"email" validate:"required,email"`
+	CurrentPassword string `json:"currentPassword" validate:"required"`
+}
+
+type ChangePasswordRequest struct {
+	CurrentPassword string `json:"currentPassword" validate:"required"`
+	NewPassword     string `json:"password" validate:"required,min=16,max=128"`
+}

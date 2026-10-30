@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -48,11 +49,12 @@ func (h *GameHandler) Search(c *echo.Context) error {
 		page = max(1, convPage)
 	}
 
-	// Building apicalypse query
+	// game_type: 0 = Main game, 8 = Remake, 9 = Remaster, 10 = Expanded game
+	// version_parent = null on Main games to filter out gold/ultimate/etc editions
 	igdbQuery := fmt.Sprintf(`
 		search "%s";
 		fields id, name, cover.image_id, first_release_date, external_games.external_game_source, external_games.uid;
-		where cover != null & game_type = (0, 8, 9) & version_parent = null;
+		where cover != null & ((game_type = 0 & version_parent = null) | game_type = (8, 9, 10));;
 		limit %d;
 		offset %d;
 	`, searchQuery, limit, limit*(page-1))
@@ -74,17 +76,22 @@ func (h *GameHandler) Search(c *echo.Context) error {
 	results := make([]models.GameSearchResult, 0, len(igdbGames))
 	for _, game := range igdbGames {
 		var year int
+		var releaseDate *string
 		if game.FirstReleaseDate > 0 {
-			year = time.Unix(game.FirstReleaseDate, 0).Year()
+			releaseTime := time.Unix(game.FirstReleaseDate, 0).UTC()
+			year = releaseTime.Year()
+			formattedDate := releaseTime.Format("2006-01-02")
+			releaseDate = &formattedDate
 		}
 
 		coverUrl := fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", game.Cover.ImageID)
 
 		results = append(results, models.GameSearchResult{
-			ID:       game.ID,
-			Title:    game.Name,
-			CoverURL: coverUrl,
-			Year:     year,
+			ID:          game.ID,
+			Title:       game.Name,
+			CoverURL:    coverUrl,
+			ReleaseDate: releaseDate,
+			Year:        year,
 		})
 	}
 
@@ -147,7 +154,7 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	}
 
 	igdbQuery := fmt.Sprintf(`
-		fields id, name, summary, storyline, first_release_date, cover.image_id, genres.name, platforms.name, screenshots.image_id;
+		fields id, name, summary, storyline, first_release_date, cover.image_id, genres.name, platforms.name, screenshots.image_id, involved_companies.company.name, involved_companies.developer, involved_companies.publisher;
 		where id = %d;
 		limit 1;
 	`, gameID)
@@ -167,7 +174,7 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 
 	var coverURL string
 	if rawGame.Cover.ImageID != "" {
-		coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", coverURL)
+		coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_1080p/%s.jpg", rawGame.Cover.ImageID)
 	}
 
 	screenshots := make([]string, 0, len(rawGame.Screenshots))
@@ -185,6 +192,21 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	platforms := make([]string, 0, len(rawGame.Platforms))
 	for _, platform := range rawGame.Platforms {
 		platforms = append(platforms, platform.Name)
+	}
+
+	developers := make([]string, 0)
+	publishers := make([]string, 0)
+	for _, ic := range rawGame.InvolvedCompanies {
+		companyName := strings.TrimSpace(ic.Company.Name)
+		if companyName == "" {
+			continue
+		}
+		if ic.Developer && !slices.Contains(developers, companyName) {
+			developers = append(developers, companyName)
+		}
+		if ic.Publisher && !slices.Contains(publishers, companyName) {
+			publishers = append(publishers, companyName)
+		}
 	}
 
 	var releaseDate *string
@@ -218,6 +240,8 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 		Rating:      rating,
 		Genres:      genres,
 		Platforms:   platforms,
+		Developers:  developers,
+		Publishers:  publishers,
 		Screenshots: screenshots,
 	}
 

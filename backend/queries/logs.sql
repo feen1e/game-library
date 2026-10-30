@@ -53,3 +53,17 @@ SELECT
     updated_at
 FROM user_logs
 WHERE user_id = sqlc.arg(user_id);
+
+-- name: GetUserLogForGame :one
+SELECT
+    user_id,
+    game_id,
+    status,
+    rating,
+    review,
+    playtime,
+    contains_spoiler,
+    created_at,
+    updated_at
+FROM user_logs
+WHERE user_id = @user_id AND game_id = @game_id;

@@ -114,6 +114,7 @@ func main() {
 		Pool:        pool,
 		DB:          dbQueries,
 		RedisClient: redisClient,
+		FrontendURL: os.Getenv("FRONTEND_URL"),
 	}
 
 	gameHandler := &v1.GameHandler{
@@ -140,6 +141,7 @@ func main() {
 	}
 
 	authMiddleware := middleware.RequireAuth(redisClient)
+	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
 	e.GET("/", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
@@ -150,7 +152,8 @@ func main() {
 	})
 
 	v1api := e.Group("/api/v1")
-	v1private := e.Group("/api/v1", authMiddleware)
+	v1requiredAuth := e.Group("/api/v1", authMiddleware)
+	v1optionalAuth := e.Group("/api/v1", optionalAuthMiddleware)
 
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
@@ -158,29 +161,36 @@ func main() {
 	v1api.POST("/auth/register", authHandler.Register)
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
+	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
+	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
+	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
 
 	// logs
-	v1private.POST("/me/logs", logHandler.UpsertLog)
-	v1private.DELETE("/me/logs/:game_id", logHandler.DeleteLog)
+	v1requiredAuth.POST("/me/logs", logHandler.UpsertLog)
+	v1requiredAuth.DELETE("/me/logs/:game_id", logHandler.DeleteLog)
+	v1requiredAuth.GET("/me/logs/:game_id", logHandler.GetLog)
 
 	// imports
-	v1private.POST("/me/import/steam", importHandler.ImportSteamGames)
+	v1requiredAuth.POST("/me/import/steam", importHandler.ImportSteamGames)
 
 	// profiles
-	v1private.GET("/me", profileHandler.GetMyProfile)
-	v1private.GET("/me/library", profileHandler.GetMyLibrary)
-	v1private.GET("/profile/:username", profileHandler.GetProfile)
-	v1private.GET("/profile/:username/library", profileHandler.GetLibrary)
+	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
+	v1requiredAuth.GET("/me/library", profileHandler.GetMyLibrary)
+	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
+	v1requiredAuth.GET("/profile/:username", profileHandler.GetProfile)
+	v1requiredAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
 
 	// ratings & reviews
 	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
-	v1api.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
-	v1private.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
-	v1private.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+	v1optionalAuth.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
+	v1requiredAuth.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
+	v1requiredAuth.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
 
 	asynqServer := asynq.NewServer(
 		asynqRedisOptions,
