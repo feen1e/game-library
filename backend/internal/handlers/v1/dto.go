@@ -31,10 +31,10 @@ type ChangeUsernameRequest struct {
 
 type ChangeEmailRequest struct {
 	Email           string `json:"email" validate:"required,email"`
-	CurrentPassword string `json:"currentPassword" validate:"required"`
+	CurrentPassword string `json:"current_password" validate:"required"`
 }
 
 type ChangePasswordRequest struct {
-	CurrentPassword string `json:"currentPassword" validate:"required"`
-	NewPassword     string `json:"password" validate:"required,min=16,max=128"`
+	CurrentPassword string `json:"current_password" validate:"required"`
+	NewPassword     string `json:"new_password" validate:"required,min=16,max=128"`
 }
