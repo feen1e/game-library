@@ -3,6 +3,8 @@ export type LogStatus =
 	'backlog' | 'playing' | 'played' | 'completed' | 'retired' | 'shelved' | 'dropped' | 'wishlist';
 export type AuthProvider = 'steam' | 'google';
 export type ReviewSortMode = 'kudos' | 'time';
+export type ProfileHref = '/me';
+export type LibraryHref = '/me/library';
 
 // standard api responses
 export interface ApiMessageResponse {

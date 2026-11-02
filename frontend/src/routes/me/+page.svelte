@@ -1,5 +1,4 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import ProfileView from '#lib/components/ProfileView.svelte';
 	import type { PageProps } from './$types';
 
@@ -13,5 +12,5 @@
 	recentLibrary={data.recentLibrary}
 	recentReviews={data.recentReviews}
 	isOwnProfile
-	libraryHref={resolve('/me/library')}
+	libraryHref="/me/library"
 />

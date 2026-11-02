@@ -5,6 +5,7 @@
 	import type {
 		FollowStatsResult,
 		LibraryGameResult,
+		LibraryHref,
 		LogStatus,
 		UserReviewResult,
 		UserStatsResult
@@ -25,7 +26,7 @@
 		recentLibrary: LibraryGameResult[];
 		recentReviews: UserReviewResult[];
 		isOwnProfile?: boolean;
-		libraryHref?: string;
+		libraryHref?: LibraryHref;
 	} = $props();
 
 	const statusBadgeStyles: Record<LogStatus, string> = {
@@ -236,7 +237,9 @@
 		<div class="flex items-center justify-between border-b border-black pb-3">
 			<h2 class="text-xl font-bold text-black">Recent activity</h2>
 			<a
-				href={libraryHref ?? resolve('/profile/[username]/library', { username })}
+				href={libraryHref
+					? resolve(libraryHref)
+					: resolve('/profile/[username]/library', { username })}
 				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
 			>
 				View full library →

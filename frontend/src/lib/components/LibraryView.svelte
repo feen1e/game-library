@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { LibraryGameResult, LogStatus } from '#lib/types.ts';
+	import type { LibraryGameResult, LogStatus, ProfileHref } from '#lib/types.ts';
 
 	let {
 		username,
@@ -11,7 +11,7 @@
 		username: string;
 		library: LibraryGameResult[];
 		isOwnProfile?: boolean;
-		profileHref?: string;
+		profileHref?: ProfileHref;
 	} = $props();
 
 	type FilterTab = 'all' | LogStatus;
@@ -111,7 +111,7 @@
 	<!-- Header -->
 	<div>
 		<a
-			href={profileHref ?? resolve('/profile/[username]', { username })}
+			href={profileHref ? resolve(profileHref) : resolve('/profile/[username]', { username })}
 			class="text-sm text-gray-500 transition-colors hover:text-blue-500"
 		>
 			← Back to profile
