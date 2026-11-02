@@ -178,6 +178,9 @@ func main() {
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
+	v1api.GET("/games/recent-releases", gameHandler.GetRecentReleases)
+	v1api.GET("/games/upcoming-releases", gameHandler.GetUpcomingReleases)
+	v1api.GET("/games/popular", gameHandler.GetPopularGames)
 
 	// logs
 	v1requiredAuth.POST("/me/logs", logHandler.UpsertLog)
@@ -210,6 +213,7 @@ func main() {
 	v1optionalAuth.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
 	v1requiredAuth.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
 	v1requiredAuth.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+	v1api.GET("/reviews/popular", reviewHandler.GetPopularReviews)
 
 	// lists and favorites
 	v1api.GET("/lists/:list_id", listHandler.GetListDetails)

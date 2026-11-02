@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"fmt"
 	"math"
 	"net/http"
 	"strconv"
@@ -251,4 +252,62 @@ func mapReviewByTimeRow(r database.GetReviewsByTimeRow) models.SingleReview {
 		HasKudos:        r.HasKudos,
 		UpdatedAt:       r.UpdatedAt.Time.Format("2006-01-02"),
 	}
+}
+
+// endpoints for homepage
+
+// GET /api/v1/reviews/popular
+func (h *ReviewHandler) GetPopularReviews(c *echo.Context) error {
+	ctx := c.Request().Context()
+
+	var viewerUUID pgtype.UUID
+	if userIDString := c.Get("user_id"); userIDString != nil {
+		if userIDString, ok := userIDString.(string); ok {
+			_ = viewerUUID.Scan(userIDString)
+		}
+	}
+
+	rows, err := h.DB.GetPopularReviews(ctx, database.GetPopularReviewsParams{
+		CurrentUserID: viewerUUID,
+		ReviewLimit:   10,
+	})
+	if err != nil {
+		c.Logger().Error("failed to fetch popular reviews", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to load popular reviews"})
+	}
+
+	reviews := make([]models.PopularReviewResult, 0, len(rows))
+	for _, row := range rows {
+		var avatar *string
+		if row.AvatarUrl.Valid {
+			avatar = &row.AvatarUrl.String
+		}
+
+		var coverURL string
+		if row.CoverID.Valid && row.CoverID.String != "" {
+			coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", row.CoverID.String)
+		}
+
+		var rating *int16
+		if row.Rating.Valid {
+			rating = &row.Rating.Int16
+		}
+
+		reviews = append(reviews, models.PopularReviewResult{
+			UserID:          row.UserID.String(),
+			Username:        row.Username,
+			AvatarURL:       avatar,
+			GameID:          row.GameID,
+			GameTitle:       row.GameTitle,
+			CoverURL:        coverURL,
+			Rating:          rating,
+			Review:          row.Review.String,
+			ContainsSpoiler: row.ContainsSpoiler,
+			KudosCount:      row.KudosCount,
+			HasKudos:        row.HasKudos,
+			UpdatedAt:       row.UpdatedAt.Time,
+		})
+	}
+
+	return c.JSON(http.StatusOK, reviews)
 }

@@ -265,6 +265,62 @@ func (q *Queries) GetUserLists(ctx context.Context, userID pgtype.UUID) ([]GetUs
 	return items, nil
 }
 
+const getUserListsWithGame = `-- name: GetUserListsWithGame :many
+SELECT
+    l.id, l.title, l.description, l.created_at, l.updated_at,
+    (SELECT COUNT(*) FROM list_games lg WHERE lg.list_id = l.id) AS game_count,
+    EXISTS (
+        SELECT 1 FROM list_games lg
+        WHERE lg.list_id = l.id AND lg.game_id = $1
+    )::boolean AS contains_game
+FROM lists l
+WHERE l.user_id = $2
+ORDER BY l.updated_at DESC
+`
+
+type GetUserListsWithGameParams struct {
+	GameID int64       `json:"game_id"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+type GetUserListsWithGameRow struct {
+	ID           pgtype.UUID        `json:"id"`
+	Title        string             `json:"title"`
+	Description  pgtype.Text        `json:"description"`
+	CreatedAt    pgtype.Timestamptz `json:"created_at"`
+	UpdatedAt    pgtype.Timestamptz `json:"updated_at"`
+	GameCount    int64              `json:"game_count"`
+	ContainsGame bool               `json:"contains_game"`
+}
+
+func (q *Queries) GetUserListsWithGame(ctx context.Context, arg GetUserListsWithGameParams) ([]GetUserListsWithGameRow, error) {
+	rows, err := q.db.Query(ctx, getUserListsWithGame, arg.GameID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserListsWithGameRow
+	for rows.Next() {
+		var i GetUserListsWithGameRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.GameCount,
+			&i.ContainsGame,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const removeGameFromList = `-- name: RemoveGameFromList :execrows
 DELETE FROM list_games
 WHERE list_id = $1 AND game_id = $2

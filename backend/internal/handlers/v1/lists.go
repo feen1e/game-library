@@ -153,14 +153,26 @@ func (h *ListHandler) fetchFavorites(ctx context.Context, userUUID pgtype.UUID) 
 	return result, nil
 }
 
-// GET /api/v1/me/lists
+// GET /api/v1/me/lists?game_id=123
 func (h *ListHandler) GetMyLists(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userIDString := c.Get("user_id").(string)
 	var userUUID pgtype.UUID
 	_ = userUUID.Scan(userIDString)
 
-	lists, err := h.fetchUserLists(ctx, userUUID)
+	var lists []models.ListSummaryResult
+	var err error
+	if raw := c.QueryParam("game_id"); raw != "" {
+		var gameID int64
+		gameID, err = strconv.ParseInt(raw, 10, 64)
+		if err != nil {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid game ID"})
+		}
+		lists, err = h.fetchUserListsWithGame(ctx, userUUID, gameID)
+	} else {
+		lists, err = h.fetchUserLists(ctx, userUUID)
+	}
+
 	if err != nil {
 		c.Logger().Error("failed to fetch user lists", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to load lists"})
@@ -473,6 +485,30 @@ func (h *ListHandler) fetchUserLists(ctx context.Context, userUUID pgtype.UUID) 
 			GameCount:   r.GameCount,
 			CreatedAt:   r.CreatedAt.Time,
 			UpdatedAt:   r.UpdatedAt.Time,
+		})
+	}
+	return results, nil
+}
+
+func (h *ListHandler) fetchUserListsWithGame(ctx context.Context, userUUID pgtype.UUID, gameID int64) ([]models.ListSummaryResult, error) {
+	rows, err := h.DB.GetUserListsWithGame(ctx, database.GetUserListsWithGameParams{
+		UserID: userUUID,
+		GameID: gameID,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	results := make([]models.ListSummaryResult, 0, len(rows))
+	for _, r := range rows {
+		results = append(results, models.ListSummaryResult{
+			ID:           r.ID.String(),
+			Title:        r.Title,
+			Description:  r.Description.String,
+			GameCount:    r.GameCount,
+			CreatedAt:    r.CreatedAt.Time,
+			UpdatedAt:    r.UpdatedAt.Time,
+			ContainsGame: r.ContainsGame,
 		})
 	}
 	return results, nil

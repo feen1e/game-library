@@ -14,12 +14,13 @@ type SetFavoritesRequest struct {
 }
 
 type ListSummaryResult struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	GameCount   int64     `json:"game_count"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
+	ID           string    `json:"id"`
+	Title        string    `json:"title"`
+	Description  string    `json:"description"`
+	GameCount    int64     `json:"game_count"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
+	ContainsGame bool      `json:"contains_game,omitempty"`
 }
 
 type ListGameItem struct {

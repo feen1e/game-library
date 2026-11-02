@@ -93,3 +93,15 @@ WHERE list_id = @list_id AND game_id = @game_id;
 UPDATE lists
 SET updated_at = NOW()
 WHERE id = @list_id;
+
+-- name: GetUserListsWithGame :many
+SELECT
+    l.id, l.title, l.description, l.created_at, l.updated_at,
+    (SELECT COUNT(*) FROM list_games lg WHERE lg.list_id = l.id) AS game_count,
+    EXISTS (
+        SELECT 1 FROM list_games lg
+        WHERE lg.list_id = l.id AND lg.game_id = @game_id
+    )::boolean AS contains_game
+FROM lists l
+WHERE l.user_id = @user_id
+ORDER BY l.updated_at DESC;
