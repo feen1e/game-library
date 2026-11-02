@@ -174,6 +174,7 @@ export interface ListSummary {
 	game_count: number;
 	created_at: string;
 	updated_at: string;
+	contains_game?: boolean;
 }
 
 export interface ListGameItem {

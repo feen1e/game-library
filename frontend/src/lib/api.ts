@@ -115,7 +115,10 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			getMyRecentLibrary: () => request<LibraryGameResult[]>('/me/library/recent'),
 			getMyRecentReviews: () => request<UserReviewResult[]>('/me/reviews/recent'),
 			getMyRecentLists: () => request<ListSummary[]>('/me/lists/recent'),
-			getMyLists: () => request<ListSummary[]>('/me/lists'),
+			getMyLists: (game_id?: number) =>
+				request<ListSummary[]>(
+					game_id === undefined ? '/me/lists' : `/me/lists?game_id=${game_id}`
+				),
 
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),
@@ -212,9 +215,19 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}`, {
 					method: 'DELETE'
 				}),
+			addGame: (list_id: string, game_id: number) =>
+				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}/games`, {
+					method: 'POST',
+					body: JSON.stringify({ game_id })
+				}),
 			removeGame: (list_id: string, game_id: number) =>
 				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}/games/${game_id}`, {
 					method: 'DELETE'
+				}),
+			reorder: (list_id: string, game_ids: number[]) =>
+				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}/games/reorder`, {
+					method: 'PUT',
+					body: JSON.stringify({ game_ids })
 				})
 		},
 

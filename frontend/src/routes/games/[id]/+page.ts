@@ -31,7 +31,7 @@ export const load: PageLoad = async ({ params, parent, fetch, depends }) => {
 			myLogPromise
 		]);
 
-		console.log(initialReviews);
+		// console.log(initialReviews);
 
 		return {
 			gameId,

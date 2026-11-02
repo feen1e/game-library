@@ -3,6 +3,7 @@
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.ts';
 	import ShareButton from '#lib/components/ShareButton.svelte';
+	import type { ListGameItem } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -91,6 +92,71 @@
 			removeError = err instanceof ApiError ? err.message : 'Failed to remove game.';
 		} finally {
 			removingGameId = null;
+		}
+	}
+	// Reorder state
+	let isReordering = $state(false);
+	let orderedGames = $state<ListGameItem[]>([]);
+	let isSavingOrder = $state(false);
+	let orderError = $state('');
+	let draggedIndex = $state<number | null>(null);
+	let dragOverIndex = $state<number | null>(null);
+
+	let orderChanged = $derived(orderedGames.some((g, i) => g.game_id !== list.games[i]?.game_id));
+
+	function startReordering() {
+		orderedGames = [...list.games];
+		orderError = '';
+		isReordering = true;
+	}
+
+	function cancelReordering() {
+		isReordering = false;
+		clearDrag();
+	}
+
+	function clearDrag() {
+		draggedIndex = null;
+		dragOverIndex = null;
+	}
+
+	function moveGame(from: number, to: number) {
+		if (from === to || to < 0 || to >= orderedGames.length) return;
+		const next = [...orderedGames];
+		const [moved] = next.splice(from, 1);
+		next.splice(to, 0, moved);
+		orderedGames = next;
+	}
+
+	function handleDragStart(e: DragEvent, index: number) {
+		draggedIndex = index;
+		if (e.dataTransfer) {
+			e.dataTransfer.effectAllowed = 'move';
+			e.dataTransfer.setData('text/plain', String(index)); // required by Firefox
+		}
+	}
+
+	function handleDrop(e: DragEvent, index: number) {
+		e.preventDefault();
+		if (draggedIndex !== null) moveGame(draggedIndex, index);
+		clearDrag();
+	}
+
+	async function saveOrder() {
+		isSavingOrder = true;
+		orderError = '';
+
+		try {
+			await api.lists.reorder(
+				list.id,
+				orderedGames.map((g) => g.game_id)
+			);
+			await invalidate(`app:list:${list.id}`);
+			isReordering = false;
+		} catch (err) {
+			orderError = err instanceof ApiError ? err.message : 'Failed to save the new order.';
+		} finally {
+			isSavingOrder = false;
 		}
 	}
 </script>
@@ -196,6 +262,16 @@
 							Edit
 						</button>
 
+						{#if list.games.length > 1 && !isReordering}
+							<button
+								type="button"
+								onclick={startReordering}
+								class="cursor-pointer rounded-lg border border-black bg-white px-3 py-1.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
+							>
+								Reorder
+							</button>
+						{/if}
+
 						{#if confirmingDelete}
 							<button
 								type="button"
@@ -256,6 +332,111 @@
 						? 'Games you add to this list will show up here.'
 						: 'No games have been added to this list yet.'}
 				</p>
+			</div>
+		{:else if isReordering}
+			<div class="space-y-4">
+				<div
+					class="flex flex-col gap-3 rounded-xl border border-black bg-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between"
+				>
+					<p class="text-sm text-gray-500">
+						Drag games into place, or use the arrows. Save when you’re done.
+					</p>
+					<div class="flex items-center gap-3">
+						<button
+							type="button"
+							onclick={saveOrder}
+							disabled={isSavingOrder || !orderChanged}
+							class="cursor-pointer rounded-lg bg-black px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{isSavingOrder ? 'Saving...' : 'Save order'}
+						</button>
+						<button
+							type="button"
+							onclick={cancelReordering}
+							disabled={isSavingOrder}
+							class="cursor-pointer rounded-lg border border-black bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:opacity-50"
+						>
+							Cancel
+						</button>
+					</div>
+				</div>
+
+				{#if orderError}
+					<div
+						role="alert"
+						class="rounded-lg border border-red-800 bg-red-200 px-4 py-3 text-sm text-red-800"
+					>
+						{orderError}
+					</div>
+				{/if}
+
+				<ol class="space-y-2">
+					{#each orderedGames as game, i (game.game_id)}
+						<li
+							draggable="true"
+							ondragstart={(e) => handleDragStart(e, i)}
+							ondragover={(e) => {
+								e.preventDefault();
+								dragOverIndex = i;
+							}}
+							ondrop={(e) => handleDrop(e, i)}
+							ondragend={clearDrag}
+							class="flex items-center gap-3 rounded-xl border bg-white p-2 shadow-lg transition-colors sm:gap-4 sm:p-3 {dragOverIndex ===
+								i && draggedIndex !== i
+								? 'border-blue-500'
+								: 'border-black'} {draggedIndex === i ? 'opacity-50' : ''}"
+						>
+							<span
+								class="hidden cursor-grab text-gray-500 select-none sm:block"
+								aria-hidden="true"
+							>
+								⠿
+							</span>
+							<span class="w-6 shrink-0 text-center text-sm font-bold text-black tabular-nums">
+								{i + 1}
+							</span>
+
+							<div
+								class="aspect-3/4 w-10 shrink-0 overflow-hidden rounded-md border border-black bg-gray-100"
+							>
+								{#if game.cover_url}
+									<img
+										src={game.cover_url}
+										alt=""
+										loading="lazy"
+										draggable="false"
+										class="h-full w-full object-cover"
+									/>
+								{/if}
+							</div>
+
+							<span class="min-w-0 flex-1 truncate text-sm font-semibold text-black">
+								{game.title}
+							</span>
+
+							<div class="flex shrink-0 items-center gap-1">
+								<button
+									type="button"
+									onclick={() => moveGame(i, i - 1)}
+									disabled={i === 0}
+									aria-label="Move {game.title} up"
+									class="cursor-pointer rounded-md border border-black bg-white px-2 py-1 text-sm text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
+								>
+									↑
+								</button>
+								<button
+									type="button"
+									onclick={() => moveGame(i, i + 1)}
+									disabled={i === orderedGames.length - 1}
+									aria-label="Move {game.title} down"
+									class="cursor-pointer rounded-md border border-black bg-white px-2 py-1 text-sm text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-30"
+								>
+									↓
+								</button>
+							</div>
+						</li>
+					{/each}
+				</ol>
 			</div>
 		{:else}
 			<div

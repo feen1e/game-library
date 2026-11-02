@@ -5,6 +5,7 @@
 	import type { LogStatus, ReviewSortMode, SingleReview } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 	import { untrack } from 'svelte';
+	import AddToListButton from '#lib/components/AddToListButton.svelte';
 
 	let { data }: PageProps = $props();
 
@@ -265,8 +266,8 @@
 			</div>
 
 			<!-- Community score -->
-			<div class="border-t border-black pt-4">
-				<div class="flex items-baseline gap-3">
+			<div class="flex flex-wrap items-center justify-between gap-4 border-t border-black pt-4">
+				<div class="flex items-center gap-3">
 					<span class="text-3xl font-bold text-black">
 						{data.ratings.total_ratings > 0 ? data.ratings.average_rating.toFixed(1) : '–'}
 					</span>
@@ -278,6 +279,9 @@
 						</div>
 					</div>
 				</div>
+				{#if data.user}
+					<AddToListButton gameId={data.gameId} />
+				{/if}
 			</div>
 		</div>
 	</section>
