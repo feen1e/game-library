@@ -18,7 +18,11 @@ import {
 	type UserReviewResult,
 	type ChangeEmailRequest,
 	type ChangePasswordRequest,
-	type ChangeUsernameRequest
+	type ChangeUsernameRequest,
+	type ListSummary,
+	type CreateOrUpdateListRequest,
+	type FeedItemResult,
+	type ListDetails
 } from './types';
 
 export class ApiError extends Error {
@@ -110,6 +114,8 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			getMyFollowStats: () => request<FollowStatsResult>('/me/follow-stats'),
 			getMyRecentLibrary: () => request<LibraryGameResult[]>('/me/library/recent'),
 			getMyRecentReviews: () => request<UserReviewResult[]>('/me/reviews/recent'),
+			getMyRecentLists: () => request<ListSummary[]>('/me/lists/recent'),
+			getMyLists: () => request<ListSummary[]>('/me/lists'),
 
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),
@@ -128,7 +134,11 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			unfollow: (username: string) =>
 				request<ApiMessageResponse>(`/profile/${encodeURIComponent(username)}/follow`, {
 					method: 'DELETE'
-				})
+				}),
+			getRecentLists: (username: string) =>
+				request<ListSummary[]>(`/profile/${encodeURIComponent(username)}/lists/recent`),
+			getLists: (username: string) =>
+				request<ListSummary[]>(`/profile/${encodeURIComponent(username)}/lists`)
 		},
 
 		games: {
@@ -187,6 +197,31 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ApiMessageResponse>('/me/import/steam', {
 					method: 'POST'
 				})
+		},
+
+		lists: {
+			get: (list_id: string) => request<ListDetails>(`/lists/${encodeURIComponent(list_id)}`),
+			create: (body: CreateOrUpdateListRequest) =>
+				request<ListSummary>('/me/lists', { method: 'POST', body: JSON.stringify(body) }),
+			update: (list_id: string, body: CreateOrUpdateListRequest) =>
+				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}`, {
+					method: 'PATCH',
+					body: JSON.stringify(body)
+				}),
+			delete: (list_id: string) =>
+				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}`, {
+					method: 'DELETE'
+				}),
+			removeGame: (list_id: string, game_id: number) =>
+				request<ApiMessageResponse>(`/me/lists/${encodeURIComponent(list_id)}/games/${game_id}`, {
+					method: 'DELETE'
+				})
+		},
+
+		feed: {
+			getRecent: () => request<FeedItemResult[]>('/me/feed/recent'),
+			get: (page = 1, limit = 20) =>
+				request<FeedItemResult[]>(`/me/feed?page=${page}&limit=${limit}`)
 		}
 	};
 }

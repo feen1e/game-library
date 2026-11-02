@@ -5,6 +5,9 @@ export type AuthProvider = 'steam' | 'google';
 export type ReviewSortMode = 'kudos' | 'time';
 export type ProfileHref = '/me';
 export type LibraryHref = '/me/library';
+export type ListsHref = '/me/lists';
+
+export const FEED_PAGE_SIZE = 20;
 
 // standard api responses
 export interface ApiMessageResponse {
@@ -160,5 +163,60 @@ export interface UserReviewResult {
 	rating?: number | null;
 	review: string;
 	contains_spoiler: boolean;
+	updated_at: string;
+}
+
+// lists
+export interface ListSummary {
+	id: string;
+	title: string;
+	description?: string;
+	game_count: number;
+	created_at: string;
+	updated_at: string;
+}
+
+export interface ListGameItem {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	order_index: number;
+	added_at: string;
+}
+
+export interface ListDetails {
+	id: string;
+	user_id: string;
+	username: string;
+	title: string;
+	description: string;
+	created_at: string;
+	updated_at: string;
+	games: ListGameItem[];
+}
+
+export interface CreateOrUpdateListRequest {
+	title: string;
+	description: string;
+}
+
+// feed
+export interface FeedGameItem {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	rating?: number | null;
+}
+
+export interface FeedItemResult {
+	event_type: 'library' | 'review';
+	username: string;
+	avatar_url?: string | null;
+	status: LogStatus;
+	game_count: number;
+	games: FeedGameItem[];
+	rating?: number | null;
+	review?: string;
+	contains_spoiler?: boolean;
 	updated_at: string;
 }

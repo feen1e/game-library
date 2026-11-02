@@ -11,10 +11,11 @@ export const load: PageLoad = async ({ params, fetch, parent, depends }) => {
 	const username = params.username;
 
 	try {
-		const [stats, followStats, recentLibrary, recentReviews] = await Promise.all([
+		const [stats, followStats, recentLibrary, recentLists, recentReviews] = await Promise.all([
 			client.profile.getByUsername(username),
 			client.profile.getFollowStats(username),
 			client.profile.getRecentLibrary(username),
+			client.profile.getRecentLists(username),
 			client.profile.getRecentReviews(username)
 		]);
 
@@ -23,6 +24,7 @@ export const load: PageLoad = async ({ params, fetch, parent, depends }) => {
 			stats,
 			followStats,
 			recentLibrary,
+			recentLists,
 			recentReviews,
 			isOwnProfile: user?.username.toLowerCase() === stats.username.toLowerCase()
 		};

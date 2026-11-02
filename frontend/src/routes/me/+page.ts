@@ -9,11 +9,12 @@ export const load: PageLoad = async ({ parent, fetch, depends }) => {
 
 	depends('app:me');
 	const client = createApiClient(fetch);
-	const [followStats, recentLibrary, recentReviews] = await Promise.all([
+	const [followStats, recentLibrary, recentLists, recentReviews] = await Promise.all([
 		client.profile.getMyFollowStats(),
 		client.profile.getMyRecentLibrary(),
+		client.profile.getMyRecentLists(),
 		client.profile.getMyRecentReviews()
 	]);
 
-	return { user, followStats, recentLibrary, recentReviews };
+	return { user, followStats, recentLibrary, recentLists, recentReviews };
 };

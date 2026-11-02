@@ -1,44 +1,40 @@
 <script lang="ts">
-	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.ts';
+	import ListCard from '#lib/components/ListCard.svelte';
+	import ShareButton from '#lib/components/ShareButton.svelte';
 	import type {
 		FollowStatsResult,
 		LibraryGameResult,
 		LibraryHref,
-		LogStatus,
+		ListsHref,
+		ListSummary,
 		UserReviewResult,
 		UserStatsResult
 	} from '#lib/types.ts';
+	import { statusBadgeStyles } from '#lib/status.ts';
 
 	let {
 		username,
 		stats,
 		followStats,
 		recentLibrary,
+		recentLists,
 		recentReviews,
 		isOwnProfile = false,
-		libraryHref
+		libraryHref,
+		listsHref
 	}: {
 		username: string;
 		stats: UserStatsResult;
 		followStats: FollowStatsResult;
 		recentLibrary: LibraryGameResult[];
+		recentLists: ListSummary[];
 		recentReviews: UserReviewResult[];
 		isOwnProfile?: boolean;
 		libraryHref?: LibraryHref;
+		listsHref?: ListsHref;
 	} = $props();
-
-	const statusBadgeStyles: Record<LogStatus, string> = {
-		backlog: 'border-slate-800 bg-slate-200 text-slate-900',
-		playing: 'border-blue-800 bg-blue-200 text-blue-950',
-		played: 'border-emerald-950 bg-emerald-200 text-emerald-950',
-		completed: 'border-teal-900 bg-teal-200 text-teal-950',
-		retired: 'border-purple-900 bg-purple-200 text-purple-950',
-		shelved: 'border-amber-900 bg-amber-200 text-amber-950',
-		dropped: 'border-red-800 bg-red-200 text-red-800',
-		wishlist: 'border-sky-900 bg-sky-200 text-sky-950'
-	};
 
 	let statItems = $derived([
 		{ label: 'Total games', value: String(stats.total_games) },
@@ -90,25 +86,6 @@
 			followError = err instanceof ApiError ? err.message : 'Failed to update follow status.';
 		} finally {
 			isTogglingFollow = false;
-		}
-	}
-
-	// Share profile: copy the public profile link to the clipboard
-	let shareUrl = $derived(
-		`${page.url.origin}${resolve('/profile/[username]', { username: stats.username })}`
-	);
-	let copyState = $state<'idle' | 'copied' | 'failed'>('idle');
-	let copyTimer: ReturnType<typeof setTimeout> | undefined;
-
-	async function shareProfile() {
-		clearTimeout(copyTimer);
-		try {
-			await navigator.clipboard.writeText(shareUrl);
-			copyState = 'copied';
-			copyTimer = setTimeout(() => (copyState = 'idle'), 2000);
-		} catch {
-			// Clipboard unavailable - show the link to copy manually
-			copyState = 'failed';
 		}
 	}
 
@@ -171,29 +148,11 @@
 						</button>
 					{/if}
 
-					<button
-						type="button"
-						onclick={shareProfile}
-						class="cursor-pointer rounded-lg border border-black bg-white px-3 py-1.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
-					>
-						{copyState === 'copied' ? 'Link copied!' : 'Share profile'}
-					</button>
+					<ShareButton
+						path={resolve('/profile/[username]', { username: stats.username })}
+						label="Share profile"
+					/>
 				</div>
-
-				{#if copyState === 'failed'}
-					<div class="mx-auto flex max-w-md items-center gap-2 sm:mx-0">
-						<label for="share-link" class="sr-only">Profile link</label>
-						<input
-							id="share-link"
-							type="text"
-							readonly
-							value={shareUrl}
-							onfocus={(e) => e.currentTarget.select()}
-							class="w-full rounded-lg border-black bg-gray-100 text-sm text-black focus:border-blue-500 focus:bg-white focus:ring-blue-500"
-						/>
-					</div>
-					<p class="text-xs text-gray-500">Couldn’t copy automatically. Copy the link above.</p>
-				{/if}
 
 				{#if followError}
 					<p role="alert" class="text-sm text-red-800">{followError}</p>
@@ -313,6 +272,36 @@
 							</div>
 						</div>
 					</a>
+				{/each}
+			</div>
+		{/if}
+	</section>
+
+	<!-- Lists -->
+	<section class="space-y-4">
+		<div class="flex items-center justify-between border-b border-black pb-3">
+			<h2 class="text-xl font-bold text-black">Lists</h2>
+			<a
+				href={listsHref ?? resolve('/profile/[username]/lists', { username })}
+				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+			>
+				View all lists →
+			</a>
+		</div>
+
+		{#if recentLists.length === 0}
+			<div class="rounded-2xl border border-black bg-white p-10 text-center shadow-lg">
+				<p class="font-medium text-black">No lists yet.</p>
+				<p class="mt-1 text-sm text-gray-500">
+					{isOwnProfile
+						? 'Create a list to collect games around a theme.'
+						: `${stats.username} hasn’t created any lists yet.`}
+				</p>
+			</div>
+		{:else}
+			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+				{#each recentLists as list (list.id)}
+					<ListCard {list} />
 				{/each}
 			</div>
 		{/if}
