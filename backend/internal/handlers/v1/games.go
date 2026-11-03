@@ -148,7 +148,7 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	redisKey := fmt.Sprintf("game:details:%d", gameID)
 
 	cachedData, err := h.RedisClient.Get(ctx, redisKey).Result()
-	if err == nil || cachedData != "" {
+	if err == nil && cachedData != "" {
 		c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		return c.String(http.StatusOK, cachedData)
 	}
