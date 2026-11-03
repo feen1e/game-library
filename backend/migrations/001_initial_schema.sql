@@ -98,6 +98,16 @@ CREATE TABLE list_games (
     PRIMARY KEY (list_id, game_id)
 );
 
+CREATE TABLE user_favorites (
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    game_id BIGINT NOT NULL REFERENCES games(id) ON DELETE RESTRICT,
+    position SMALLINT NOT NULL CHECK (position BETWEEN 1 AND 5),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    PRIMARY KEY (user_id, game_id),
+    UNIQUE (user_id, position)
+);
+
 CREATE TABLE followers (
     follower_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     following_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -119,6 +129,7 @@ CREATE INDEX index_game_titles ON games(title);
 ---- create above / drop below ----
 
 DROP TABLE IF EXISTS followers;
+DROP TABLE IF EXISTS user_favorites;
 DROP TABLE IF EXISTS list_games;
 DROP TABLE IF EXISTS lists;
 DROP TABLE IF EXISTS review_kudos;

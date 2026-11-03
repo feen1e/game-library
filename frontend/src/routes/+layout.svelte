@@ -47,6 +47,7 @@
 						<a href={resolve('/me/library')} class="transition-colors hover:text-blue-500">
 							My library
 						</a>
+						<a href={resolve('/feed')} class="transition-colors hover:text-blue-500">Feed</a>
 					{/if}
 				</div>
 			</div>

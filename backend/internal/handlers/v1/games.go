@@ -148,7 +148,7 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	redisKey := fmt.Sprintf("game:details:%d", gameID)
 
 	cachedData, err := h.RedisClient.Get(ctx, redisKey).Result()
-	if err == nil || cachedData != "" {
+	if err == nil && cachedData != "" {
 		c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
 		return c.String(http.StatusOK, cachedData)
 	}
@@ -253,4 +253,190 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	}
 
 	return c.JSON(http.StatusOK, response)
+}
+
+// endpoints for homepage
+
+// GET /api/v1/games/recent-releases
+func (h *GameHandler) GetRecentReleases(c *echo.Context) error {
+	ctx := c.Request().Context()
+	const redisKey = "games:recent_releases"
+
+	if cached, err := h.RedisClient.Get(ctx, redisKey).Result(); err == nil && cached != "" {
+		c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		return c.String(http.StatusOK, cached)
+	}
+
+	now := time.Now().UTC()
+	fourteenDaysAgo := now.AddDate(0, 0, -14)
+
+	igdbQuery := fmt.Sprintf(`
+		fields id, name, cover.image_id, first_release_date, external_games.external_game_source, external_games.uid;
+		where cover != null
+		  & ((game_type = 0 & version_parent = null) | game_type = (8, 9))
+		  & first_release_date >= %d
+		  & first_release_date <= %d;
+		sort first_release_date desc;
+		limit 12;
+	`, fourteenDaysAgo.Unix(), now.Unix())
+
+	results, err := h.fetchAndCacheIGDBList(c, igdbQuery, redisKey, 6*time.Hour)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to fetch recent releases"})
+	}
+
+	return c.JSON(http.StatusOK, results)
+}
+
+// GET /api/v1/games/upcoming-releases
+func (h *GameHandler) GetUpcomingReleases(c *echo.Context) error {
+	ctx := c.Request().Context()
+	const redisKey = "games:upcoming_releases"
+
+	if cached, err := h.RedisClient.Get(ctx, redisKey).Result(); err == nil && cached != "" {
+		c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		return c.String(http.StatusOK, cached)
+	}
+
+	now := time.Now().UTC()
+	sevenDaysFromNow := now.AddDate(0, 0, 7)
+
+	igdbQuery := fmt.Sprintf(`
+		fields id, name, cover.image_id, first_release_date, external_games.external_game_source, external_games.uid;
+		where cover != null
+		  & ((game_type = 0 & version_parent = null) | game_type = (8, 9))
+		  & first_release_date > %d
+		  & first_release_date <= %d;
+		sort first_release_date asc;
+		limit 12;
+	`, now.Unix(), sevenDaysFromNow.Unix())
+
+	results, err := h.fetchAndCacheIGDBList(c, igdbQuery, redisKey, 6*time.Hour)
+	if err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to fetch upcoming releases"})
+	}
+
+	return c.JSON(http.StatusOK, results)
+}
+
+// GET /api/v1/games/popular
+func (h *GameHandler) GetPopularGames(c *echo.Context) error {
+	ctx := c.Request().Context()
+
+	rows, err := h.DB.GetPopularGames(ctx, 12)
+	if err != nil {
+		c.Logger().Error("failed to fetch popular games", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to load popular games"})
+	}
+
+	results := make([]models.PopularGameResult, 0, len(rows))
+	for _, row := range rows {
+		var coverURL string
+		if row.CoverID.Valid && row.CoverID.String != "" {
+			coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", row.CoverID.String)
+		}
+
+		var avgRating *float64
+		if row.AverageRating > 0 {
+			r := row.AverageRating
+			avgRating = &r
+		}
+
+		results = append(results, models.PopularGameResult{
+			GameID:        row.ID,
+			Title:         row.Title,
+			CoverURL:      coverURL,
+			RecentPlayers: row.RecentPlayers,
+			TotalPlayers:  row.TotalPlayers,
+			AverageRating: avgRating,
+		})
+	}
+
+	return c.JSON(http.StatusOK, results)
+}
+
+func (h *GameHandler) fetchAndCacheIGDBList(c *echo.Context, igdbQuery string, redisKey string, ttl time.Duration) ([]models.GameSearchResult, error) {
+	ctx := c.Request().Context()
+
+	rawJSON, err := h.IGDB.Post(ctx, "games", igdbQuery)
+	if err != nil {
+		c.Logger().Error("IGDB query failed", "key", redisKey, "error", err)
+		return nil, err
+	}
+
+	var igdbGames []models.IGDBGame
+	if err := json.Unmarshal(rawJSON, &igdbGames); err != nil {
+		c.Logger().Error("Failed to parse IGDB response", "key", redisKey, "error", err)
+		return nil, err
+	}
+
+	results := make([]models.GameSearchResult, 0, len(igdbGames))
+	for _, game := range igdbGames {
+		var year int
+		var releaseDate *string
+		if game.FirstReleaseDate > 0 {
+			releaseTime := time.Unix(game.FirstReleaseDate, 0).UTC()
+			year = releaseTime.Year()
+			formatted := releaseTime.Format("2006-01-02")
+			releaseDate = &formatted
+		}
+
+		coverURL := fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", game.Cover.ImageID)
+
+		results = append(results, models.GameSearchResult{
+			ID:          game.ID,
+			Title:       game.Name,
+			CoverURL:    coverURL,
+			ReleaseDate: releaseDate,
+			Year:        year,
+		})
+	}
+
+	h.upsertGamesAsync(c, igdbGames)
+
+	if responseBytes, err := json.Marshal(results); err == nil {
+		if err := h.RedisClient.Set(ctx, redisKey, responseBytes, ttl).Err(); err != nil {
+			c.Logger().Warn("Failed to cache IGDB list in Redis", "key", redisKey, "error", err)
+		}
+	}
+
+	return results, nil
+}
+
+func (h *GameHandler) upsertGamesAsync(c *echo.Context, games []models.IGDBGame) {
+	go func(games []models.IGDBGame) {
+		bgCtx := context.Background()
+		for _, g := range games {
+			var coverID string
+			if g.Cover.ImageID != "" {
+				coverID = g.Cover.ImageID
+			}
+
+			var steamAppID pgtype.Int8
+			for _, ext := range g.ExternalGames {
+				if ext.GameSource == 1 {
+					if parsedID, err := strconv.ParseInt(ext.UID, 10, 64); err == nil {
+						steamAppID = pgtype.Int8{
+							Int64: parsedID,
+							Valid: true,
+						}
+					}
+					break
+				}
+			}
+
+			err := h.DB.UpsertGame(bgCtx, database.UpsertGameParams{
+				ID:    g.ID,
+				Title: g.Name,
+				CoverID: pgtype.Text{
+					String: coverID,
+					Valid:  coverID != "",
+				},
+				SteamAppID: steamAppID,
+			})
+			if err != nil {
+				c.Logger().Warn("Failed to background upsert game", "game_id", g.ID, "error", err)
+			}
+		}
+	}(games)
 }

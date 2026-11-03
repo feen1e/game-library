@@ -28,6 +28,25 @@ type LibraryGameResult struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+type UserListResult struct {
+	ID          string    `json:"id"`
+	Title       string    `json:"title"`
+	Description string    `json:"description,omitempty"`
+	GameCount   int32     `json:"game_count"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type UserReviewResult struct {
+	GameID          int64     `json:"game_id"`
+	GameTitle       string    `json:"game_title"`
+	CoverURL        string    `json:"cover_url"`
+	Rating          *int16    `json:"rating,omitempty"`
+	Review          string    `json:"review"`
+	ContainsSpoiler bool      `json:"contains_spoiler"`
+	UpdatedAt       time.Time `json:"updated_at"`
+}
+
 type AuthInfoResponse struct {
 	Email           string   `json:"email"`
 	HasPassword     bool     `json:"has_password"`

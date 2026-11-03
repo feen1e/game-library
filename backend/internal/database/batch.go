@@ -17,6 +17,111 @@ var (
 	ErrBatchAlreadyClosed = errors.New("batch already closed")
 )
 
+const insertUserFavoritesBatch = `-- name: InsertUserFavoritesBatch :batchexec
+INSERT INTO user_favorites (user_id, game_id, position)
+VALUES ($1, $2, $3)
+`
+
+type InsertUserFavoritesBatchBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type InsertUserFavoritesBatchParams struct {
+	UserID   pgtype.UUID `json:"user_id"`
+	GameID   int64       `json:"game_id"`
+	Position int16       `json:"position"`
+}
+
+func (q *Queries) InsertUserFavoritesBatch(ctx context.Context, arg []InsertUserFavoritesBatchParams) *InsertUserFavoritesBatchBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.UserID,
+			a.GameID,
+			a.Position,
+		}
+		batch.Queue(insertUserFavoritesBatch, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &InsertUserFavoritesBatchBatchResults{br, len(arg), false}
+}
+
+func (b *InsertUserFavoritesBatchBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *InsertUserFavoritesBatchBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
+const updateListGameOrderBatch = `-- name: UpdateListGameOrderBatch :batchexec
+UPDATE list_games
+SET order_index = $1
+WHERE list_id = $2 AND game_id = $3
+`
+
+type UpdateListGameOrderBatchBatchResults struct {
+	br     pgx.BatchResults
+	tot    int
+	closed bool
+}
+
+type UpdateListGameOrderBatchParams struct {
+	OrderIndex int32       `json:"order_index"`
+	ListID     pgtype.UUID `json:"list_id"`
+	GameID     int64       `json:"game_id"`
+}
+
+func (q *Queries) UpdateListGameOrderBatch(ctx context.Context, arg []UpdateListGameOrderBatchParams) *UpdateListGameOrderBatchBatchResults {
+	batch := &pgx.Batch{}
+	for _, a := range arg {
+		vals := []interface{}{
+			a.OrderIndex,
+			a.ListID,
+			a.GameID,
+		}
+		batch.Queue(updateListGameOrderBatch, vals...)
+	}
+	br := q.db.SendBatch(ctx, batch)
+	return &UpdateListGameOrderBatchBatchResults{br, len(arg), false}
+}
+
+func (b *UpdateListGameOrderBatchBatchResults) Exec(f func(int, error)) {
+	defer b.br.Close()
+	for t := 0; t < b.tot; t++ {
+		if b.closed {
+			if f != nil {
+				f(t, ErrBatchAlreadyClosed)
+			}
+			continue
+		}
+		_, err := b.br.Exec()
+		if f != nil {
+			f(t, err)
+		}
+	}
+}
+
+func (b *UpdateListGameOrderBatchBatchResults) Close() error {
+	b.closed = true
+	return b.br.Close()
+}
+
 const upsertGameBatch = `-- name: UpsertGameBatch :batchexec
 INSERT INTO games (id, title, cover_id, steam_app_id)
 VALUES ($1, $2, $3, $4)

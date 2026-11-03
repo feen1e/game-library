@@ -1,15 +1,17 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import type { LibraryGameResult, LogStatus, UserStatsResult } from '#lib/types.ts';
+	import type { LibraryGameResult, LogStatus, ProfileHref } from '#lib/types.ts';
 
 	let {
-		stats,
+		username,
 		library,
-		isOwnProfile = false
+		isOwnProfile = false,
+		profileHref
 	}: {
-		stats: UserStatsResult;
+		username: string;
 		library: LibraryGameResult[];
 		isOwnProfile?: boolean;
+		profileHref?: ProfileHref;
 	} = $props();
 
 	type FilterTab = 'all' | LogStatus;
@@ -79,19 +81,6 @@
 		return counts;
 	});
 
-	let statItems = $derived([
-		{ label: 'Total games', value: String(stats.total_games) },
-		{ label: 'Backlog', value: String(stats.backlog_games) },
-		{ label: 'Played', value: String(stats.played_games) },
-		{ label: 'Playing', value: String(stats.playing_games) },
-		{ label: 'Completed', value: String(stats.completed_games) },
-		{ label: 'Retired', value: String(stats.retired_games) },
-		{ label: 'Shelved', value: String(stats.shelved_games) },
-		{ label: 'Dropped', value: String(stats.dropped_games) },
-		{ label: 'Wishlist', value: String(stats.wishlist_games) },
-		{ label: 'Hours logged', value: `${stats.total_playtime_hours.toFixed(1)}h` }
-	]);
-
 	// Filter and sort the library
 	let filteredLibrary = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
@@ -119,55 +108,18 @@
 </script>
 
 <div class="space-y-8">
-	<!-- Profile header -->
-	<section class="space-y-6">
-		<div class="flex flex-col items-center gap-6 text-center sm:flex-row sm:text-left">
-			{#if stats.avatar_url}
-				<img
-					src={stats.avatar_url}
-					alt={stats.username}
-					class="h-32 w-32 shrink-0 rounded-full object-cover ring-1 ring-blue-500 sm:h-40 sm:w-40"
-				/>
-			{:else}
-				<div
-					class="flex h-32 w-32 shrink-0 items-center justify-center rounded-full bg-blue-500 text-4xl font-bold text-white uppercase sm:h-40 sm:w-40 sm:text-5xl"
-				>
-					{stats.username.slice(0, 2)}
-				</div>
-			{/if}
-
-			<div>
-				<div class="flex flex-wrap items-center justify-center gap-3 sm:justify-start">
-					<h1 class="text-3xl font-bold text-black sm:text-4xl">{stats.username}</h1>
-					{#if isOwnProfile}
-						<a
-							href={resolve('/settings')}
-							class="rounded-lg border border-black bg-white px-2.5 py-1 text-xs font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
-						>
-							Edit profile / sync Steam data
-						</a>
-					{/if}
-				</div>
-				{#if stats.bio}
-					<p class="mx-auto mt-2 max-w-xl text-sm text-gray-500 sm:mx-0">{stats.bio}</p>
-				{:else}
-					<p class="mt-2 text-sm text-gray-500 italic">No bio provided yet.</p>
-				{/if}
-			</div>
-		</div>
-
-		<!-- Stats -->
-		<dl
-			class="grid grid-cols-3 gap-x-4 gap-y-5 text-center sm:max-w-2xl sm:grid-cols-5 sm:gap-x-6 sm:text-left"
+	<!-- Header -->
+	<div>
+		<a
+			href={profileHref ? resolve(profileHref) : resolve('/profile/[username]', { username })}
+			class="text-sm text-gray-500 transition-colors hover:text-blue-500"
 		>
-			{#each statItems as item, i (item.label)}
-				<div class={i === statItems.length - 1 ? 'col-start-2 sm:col-start-auto' : ''}>
-					<dt class="text-xs text-gray-500">{item.label}</dt>
-					<dd class="text-xl font-bold text-black">{item.value}</dd>
-				</div>
-			{/each}
-		</dl>
-	</section>
+			← Back to profile
+		</a>
+		<h1 class="mt-1 text-2xl font-bold text-black">
+			{isOwnProfile ? 'Your library' : `${username}’s library`}
+		</h1>
+	</div>
 
 	<!-- Filter tabs and search/sort toolbar -->
 	<div

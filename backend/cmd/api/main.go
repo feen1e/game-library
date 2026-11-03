@@ -140,6 +140,15 @@ func main() {
 		DB: dbQueries,
 	}
 
+	listHandler := &v1.ListHandler{
+		DB:   dbQueries,
+		Pool: pool,
+	}
+
+	followsHandler := &v1.FollowsHandler{
+		DB: dbQueries,
+	}
+
 	authMiddleware := middleware.RequireAuth(redisClient)
 	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
@@ -162,7 +171,6 @@ func main() {
 	v1api.POST("/auth/login", authHandler.Login)
 	v1api.POST("/auth/logout", authHandler.Logout)
 	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
-	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
 	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
 	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
 	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword)
@@ -170,6 +178,9 @@ func main() {
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
 	v1api.GET("/games/:game_id", gameHandler.GetDetails)
+	v1api.GET("/games/recent-releases", gameHandler.GetRecentReleases)
+	v1api.GET("/games/upcoming-releases", gameHandler.GetUpcomingReleases)
+	v1api.GET("/games/popular", gameHandler.GetPopularGames)
 
 	// logs
 	v1requiredAuth.POST("/me/logs", logHandler.UpsertLog)
@@ -183,14 +194,50 @@ func main() {
 	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
 	v1requiredAuth.GET("/me/library", profileHandler.GetMyLibrary)
 	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
+	v1requiredAuth.GET("/me/library/recent", profileHandler.GetMyRecentLibrary)
+	v1requiredAuth.GET("/me/lists/recent", profileHandler.GetMyRecentLists)
+	v1requiredAuth.GET("/me/reviews/recent", profileHandler.GetMyRecentReviews)
+	v1requiredAuth.GET("/me/reviews", profileHandler.GetMyReviews)
+
 	v1requiredAuth.GET("/profile/:username", profileHandler.GetProfile)
 	v1requiredAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
+	v1requiredAuth.GET("/profile/:username/favorites", listHandler.GetUserFavorites)
+	v1requiredAuth.GET("/profile/:username/lists", listHandler.GetUserLists)
+	v1requiredAuth.GET("/profile/:username/reviews", profileHandler.GetReviews)
+	v1requiredAuth.GET("/profile/:username/library/recent", profileHandler.GetRecentLibrary)
+	v1requiredAuth.GET("/profile/:username/lists/recent", profileHandler.GetRecentLists)
+	v1requiredAuth.GET("/profile/:username/reviews/recent", profileHandler.GetRecentReviews)
 
 	// ratings & reviews
 	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
 	v1optionalAuth.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
 	v1requiredAuth.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
 	v1requiredAuth.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
+	v1optionalAuth.GET("/reviews/popular", reviewHandler.GetPopularReviews)
+
+	// lists and favorites
+	v1api.GET("/lists/:list_id", listHandler.GetListDetails)
+	v1requiredAuth.GET("/me/favorites", listHandler.GetMyFavorites)
+	v1requiredAuth.PUT("/me/favorites", listHandler.SetMyFavorites)
+	v1requiredAuth.GET("/me/lists", listHandler.GetMyLists)
+	v1requiredAuth.POST("/me/lists", listHandler.CreateList)
+	v1requiredAuth.PATCH("/me/lists/:list_id", listHandler.UpdateList)
+	v1requiredAuth.DELETE("/me/lists/:list_id", listHandler.DeleteList)
+	v1requiredAuth.POST("/me/lists/:list_id/games", listHandler.AddGameToList)
+	v1requiredAuth.DELETE("/me/lists/:list_id/games/:game_id", listHandler.RemoveGameFromList)
+	v1requiredAuth.PUT("/me/lists/:list_id/games/reorder", listHandler.ReorderListGames)
+
+	// follows and feed
+	v1requiredAuth.GET("/me/follow-stats", followsHandler.GetMyFollowStats)
+	v1requiredAuth.GET("/me/followers", followsHandler.GetMyFollowers)
+	v1requiredAuth.GET("/me/following", followsHandler.GetMyFollowing)
+	v1requiredAuth.GET("/profile/:username/follow-stats", followsHandler.GetFollowStats)
+	v1requiredAuth.GET("/profile/:username/followers", followsHandler.GetFollowers)
+	v1requiredAuth.GET("/profile/:username/following", followsHandler.GetFollowing)
+	v1requiredAuth.POST("/profile/:username/follow", followsHandler.FollowUser)
+	v1requiredAuth.DELETE("/profile/:username/follow", followsHandler.UnfollowUser)
+	v1requiredAuth.GET("/me/feed/recent", followsHandler.GetMyRecentFeed)
+	v1requiredAuth.GET("/me/feed", followsHandler.GetMyFeed)
 
 	asynqServer := asynq.NewServer(
 		asynqRedisOptions,

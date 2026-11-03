@@ -3,6 +3,17 @@ export type LogStatus =
 	'backlog' | 'playing' | 'played' | 'completed' | 'retired' | 'shelved' | 'dropped' | 'wishlist';
 export type AuthProvider = 'steam' | 'google';
 export type ReviewSortMode = 'kudos' | 'time';
+export type ProfileHref = '/me';
+export type LibraryHref = '/me/library';
+export type ListsHref = '/me/lists';
+export type FollowersHref = '/me/followers';
+export type FollowingHref = '/me/following';
+export type ReviewsHref = '/me/reviews';
+
+export const FEED_PAGE_SIZE = 20;
+export const REVIEWS_PAGE_SIZE = 20;
+export const FOLLOWS_PAGE_SIZE = 20;
+export const FEED_PREVIEW_COUNT = 5;
 
 // standard api responses
 export interface ApiMessageResponse {
@@ -28,6 +39,20 @@ export interface LoginRequest {
 export interface SetCredentialsRequest {
 	email: string;
 	password: string;
+}
+
+export interface ChangeUsernameRequest {
+	username: string;
+}
+
+export interface ChangeEmailRequest {
+	email: string;
+	current_password: string;
+}
+
+export interface ChangePasswordRequest {
+	current_password: string;
+	new_password: string;
 }
 
 // profile and library
@@ -94,7 +119,7 @@ export interface SingleReview {
 	user_id: string;
 	username: string;
 	avatar_url?: string | null;
-	rating?: string | null;
+	rating?: number | null;
 	review: string;
 	contains_spoiler: boolean;
 	kudos_count: number;
@@ -107,6 +132,16 @@ export interface GetReviewsParams {
 	page?: number;
 	limit?: number;
 	rating?: number;
+}
+
+export interface UserReviewResult {
+	game_id: number;
+	game_title: string;
+	cover_url: string;
+	rating?: number | null;
+	review: string;
+	contains_spoiler: boolean;
+	updated_at: string;
 }
 
 // games and search
@@ -128,4 +163,99 @@ export interface GameDetails {
 	platforms?: string[];
 	developers?: string[];
 	screenshots?: string[];
+}
+
+// follows
+export interface FollowStatsResult {
+	followers_count: number;
+	following_count: number;
+	is_following: boolean;
+}
+
+export interface FollowUserItem {
+	username: string;
+	avatar_url?: string | null;
+	bio?: string;
+	followed_at: string;
+}
+
+// lists
+export interface ListSummary {
+	id: string;
+	title: string;
+	description?: string;
+	game_count: number;
+	created_at: string;
+	updated_at: string;
+	contains_game?: boolean;
+}
+
+export interface ListGameItem {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	order_index: number;
+	added_at: string;
+}
+
+export interface ListDetails {
+	id: string;
+	user_id: string;
+	username: string;
+	title: string;
+	description: string;
+	created_at: string;
+	updated_at: string;
+	games: ListGameItem[];
+}
+
+export interface CreateOrUpdateListRequest {
+	title: string;
+	description: string;
+}
+
+// feed
+export interface FeedGameItem {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	rating?: number | null;
+}
+
+export interface FeedItemResult {
+	event_type: 'library' | 'review';
+	username: string;
+	avatar_url?: string | null;
+	status: LogStatus;
+	game_count: number;
+	games: FeedGameItem[];
+	rating?: number | null;
+	review?: string;
+	contains_spoiler?: boolean;
+	updated_at: string;
+}
+
+// for homepage
+export interface PopularGameResult {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	recent_players: number;
+	total_players: number;
+	average_rating?: number | null;
+}
+
+export interface PopularReviewResult {
+	user_id: string;
+	username: string;
+	avatar_url?: string | null;
+	game_id: number;
+	game_title: string;
+	cover_url: string;
+	rating?: number | null;
+	review: string;
+	contains_spoiler: boolean;
+	kudos_count: number;
+	has_kudos: boolean;
+	updated_at: string;
 }
