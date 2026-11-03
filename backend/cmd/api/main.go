@@ -213,7 +213,7 @@ func main() {
 	v1optionalAuth.GET("/games/:game_id/reviews", reviewHandler.GetGameReviews)
 	v1requiredAuth.POST("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.GiveKudos)
 	v1requiredAuth.DELETE("/me/kudos/game/:review_game_id/review/:review_user_id", reviewHandler.RemoveKudos)
-	v1api.GET("/reviews/popular", reviewHandler.GetPopularReviews)
+	v1optionalAuth.GET("/reviews/popular", reviewHandler.GetPopularReviews)
 
 	// lists and favorites
 	v1api.GET("/lists/:list_id", listHandler.GetListDetails)
