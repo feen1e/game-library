@@ -23,7 +23,9 @@ import {
 	type CreateOrUpdateListRequest,
 	type FeedItemResult,
 	type ListDetails,
-	type FollowUserItem
+	type FollowUserItem,
+	type PopularGameResult,
+	type PopularReviewResult
 } from './types';
 
 export class ApiError extends Error {
@@ -169,7 +171,10 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				const params = new URLSearchParams({ q: query });
 				// console.log(params.toString());
 				return request<GameSummary[]>(`/games/search?${params.toString()}`);
-			}
+			},
+			getRecentReleases: () => request<GameSummary[]>('/games/recent-releases'),
+			getUpcomingReleases: () => request<GameSummary[]>('/games/upcoming-releases'),
+			getPopular: () => request<PopularGameResult[]>('/games/popular')
 		},
 
 		logs: {
@@ -211,7 +216,8 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ApiMessageResponse>(
 					`/me/kudos/game/${game_id}/review/${encodeURIComponent(review_user_id)}`,
 					{ method: 'DELETE' }
-				)
+				),
+			getPopular: () => request<PopularReviewResult[]>('/reviews/popular')
 		},
 
 		imports: {

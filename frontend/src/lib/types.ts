@@ -13,6 +13,7 @@ export type ReviewsHref = '/me/reviews';
 export const FEED_PAGE_SIZE = 20;
 export const REVIEWS_PAGE_SIZE = 20;
 export const FOLLOWS_PAGE_SIZE = 20;
+export const FEED_PREVIEW_COUNT = 5;
 
 // standard api responses
 export interface ApiMessageResponse {
@@ -231,5 +232,30 @@ export interface FeedItemResult {
 	rating?: number | null;
 	review?: string;
 	contains_spoiler?: boolean;
+	updated_at: string;
+}
+
+// for homepage
+export interface PopularGameResult {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	recent_players: number;
+	total_players: number;
+	average_rating?: number | null;
+}
+
+export interface PopularReviewResult {
+	user_id: string;
+	username: string;
+	avatar_url?: string | null;
+	game_id: number;
+	game_title: string;
+	cover_url: string;
+	rating?: number | null;
+	review: string;
+	contains_spoiler: boolean;
+	kudos_count: number;
+	has_kudos: boolean;
 	updated_at: string;
 }
