@@ -13,6 +13,9 @@
 	recentLists={data.recentLists}
 	recentReviews={data.recentReviews}
 	isOwnProfile
+	followersHref="/me/followers"
+	followingHref="/me/following"
 	libraryHref="/me/library"
 	listsHref="/me/lists"
+	reviewsHref="/me/reviews"
 />

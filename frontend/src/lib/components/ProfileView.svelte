@@ -4,11 +4,14 @@
 	import ListCard from '#lib/components/ListCard.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import type {
+		FollowersHref,
+		FollowingHref,
 		FollowStatsResult,
 		LibraryGameResult,
 		LibraryHref,
 		ListsHref,
 		ListSummary,
+		ReviewsHref,
 		UserReviewResult,
 		UserStatsResult
 	} from '#lib/types.ts';
@@ -22,8 +25,11 @@
 		recentLists,
 		recentReviews,
 		isOwnProfile = false,
+		followersHref,
+		followingHref,
 		libraryHref,
-		listsHref
+		listsHref,
+		reviewsHref
 	}: {
 		username: string;
 		stats: UserStatsResult;
@@ -32,8 +38,11 @@
 		recentLists: ListSummary[];
 		recentReviews: UserReviewResult[];
 		isOwnProfile?: boolean;
+		followersHref?: FollowersHref;
+		followingHref?: FollowingHref;
 		libraryHref?: LibraryHref;
 		listsHref?: ListsHref;
+		reviewsHref?: ReviewsHref;
 	} = $props();
 
 	let statItems = $derived([
@@ -166,14 +175,24 @@
 
 				<!-- Follow stats -->
 				<div class="flex items-center justify-center gap-6 text-sm sm:justify-start">
-					<span>
+					<a
+						href={followersHref ??
+							resolve('/profile/[username]/[kind=follow]', { username, kind: 'followers' })}
+						class="group"
+					>
 						<span class="font-bold text-black tabular-nums">{followersCount}</span>
-						<span class="text-gray-500">{followersCount === 1 ? 'follower' : 'followers'}</span>
-					</span>
-					<span>
+						<span class="text-gray-500 transition-colors group-hover:text-blue-500">
+							{followersCount === 1 ? 'follower' : 'followers'}
+						</span>
+					</a>
+					<a
+						href={followingHref ??
+							resolve('/profile/[username]/[kind=follow]', { username, kind: 'following' })}
+						class="group"
+					>
 						<span class="font-bold text-black tabular-nums">{followStats.following_count}</span>
-						<span class="text-gray-500">following</span>
-					</span>
+						<span class="text-gray-500 transition-colors group-hover:text-blue-500">following</span>
+					</a>
 				</div>
 			</div>
 		</div>
@@ -309,8 +328,14 @@
 
 	<!-- Recent reviews -->
 	<section class="space-y-4">
-		<div class="border-b border-black pb-3">
+		<div class="flex items-center justify-between border-b border-black pb-3">
 			<h2 class="text-xl font-bold text-black">Recent reviews</h2>
+			<a
+				href={reviewsHref ?? resolve('/profile/[username]/reviews', { username })}
+				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+			>
+				View all reviews →
+			</a>
 		</div>
 
 		{#if recentReviews.length === 0}

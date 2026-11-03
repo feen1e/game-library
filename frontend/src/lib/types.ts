@@ -6,8 +6,13 @@ export type ReviewSortMode = 'kudos' | 'time';
 export type ProfileHref = '/me';
 export type LibraryHref = '/me/library';
 export type ListsHref = '/me/lists';
+export type FollowersHref = '/me/followers';
+export type FollowingHref = '/me/following';
+export type ReviewsHref = '/me/reviews';
 
 export const FEED_PAGE_SIZE = 20;
+export const REVIEWS_PAGE_SIZE = 20;
+export const FOLLOWS_PAGE_SIZE = 20;
 
 // standard api responses
 export interface ApiMessageResponse {
@@ -128,6 +133,16 @@ export interface GetReviewsParams {
 	rating?: number;
 }
 
+export interface UserReviewResult {
+	game_id: number;
+	game_title: string;
+	cover_url: string;
+	rating?: number | null;
+	review: string;
+	contains_spoiler: boolean;
+	updated_at: string;
+}
+
 // games and search
 export interface GameSummary {
 	id: number;
@@ -156,14 +171,11 @@ export interface FollowStatsResult {
 	is_following: boolean;
 }
 
-export interface UserReviewResult {
-	game_id: number;
-	game_title: string;
-	cover_url: string;
-	rating?: number | null;
-	review: string;
-	contains_spoiler: boolean;
-	updated_at: string;
+export interface FollowUserItem {
+	username: string;
+	avatar_url?: string | null;
+	bio?: string;
+	followed_at: string;
 }
 
 // lists

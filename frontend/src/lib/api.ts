@@ -22,7 +22,8 @@ import {
 	type ListSummary,
 	type CreateOrUpdateListRequest,
 	type FeedItemResult,
-	type ListDetails
+	type ListDetails,
+	type FollowUserItem
 } from './types';
 
 export class ApiError extends Error {
@@ -119,6 +120,12 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ListSummary[]>(
 					game_id === undefined ? '/me/lists' : `/me/lists?game_id=${game_id}`
 				),
+			getMyReviews: (page = 1, limit = 20) =>
+				request<UserReviewResult[]>(`/me/reviews?page=${page}&limit=${limit}`),
+			getMyFollowers: (page = 1, limit = 20) =>
+				request<FollowUserItem[]>(`/me/followers?page=${page}&limit=${limit}`),
+			getMyFollowing: (page = 1, limit = 20) =>
+				request<FollowUserItem[]>(`/me/following?page=${page}&limit=${limit}`),
 
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),
@@ -141,7 +148,19 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			getRecentLists: (username: string) =>
 				request<ListSummary[]>(`/profile/${encodeURIComponent(username)}/lists/recent`),
 			getLists: (username: string) =>
-				request<ListSummary[]>(`/profile/${encodeURIComponent(username)}/lists`)
+				request<ListSummary[]>(`/profile/${encodeURIComponent(username)}/lists`),
+			getReviews: (username: string, page = 1, limit = 20) =>
+				request<UserReviewResult[]>(
+					`/profile/${encodeURIComponent(username)}/reviews?page=${page}&limit=${limit}`
+				),
+			getFollowers: (username: string, page = 1, limit = 20) =>
+				request<FollowUserItem[]>(
+					`/profile/${encodeURIComponent(username)}/followers?page=${page}&limit=${limit}`
+				),
+			getFollowing: (username: string, page = 1, limit = 20) =>
+				request<FollowUserItem[]>(
+					`/profile/${encodeURIComponent(username)}/following?page=${page}&limit=${limit}`
+				)
 		},
 
 		games: {

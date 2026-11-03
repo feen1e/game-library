@@ -13,6 +13,4 @@
 	recentLists={data.recentLists}
 	recentReviews={data.recentReviews}
 	isOwnProfile
-	libraryHref="/me/library"
-	listsHref="/me/lists"
 />
