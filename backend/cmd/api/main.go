@@ -130,6 +130,7 @@ func main() {
 	importHandler := &v1.ImportHandler{
 		DB:          dbQueries,
 		AsynqClient: asynqClient,
+		RedisClient: redisClient,
 	}
 
 	profileHandler := &v1.ProfileHandler{
@@ -189,6 +190,8 @@ func main() {
 
 	// imports
 	v1requiredAuth.POST("/me/import/steam", importHandler.ImportSteamGames)
+	v1requiredAuth.POST("/me/import/steam/wishlist", importHandler.ImportSteamWishlist)
+	v1requiredAuth.GET("/me/import/steam/status", importHandler.GetSteamImportStatus)
 
 	// profiles
 	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
@@ -248,9 +251,10 @@ func main() {
 
 	asynqMux := asynq.NewServeMux()
 	steamProcessor := &workers.SteamImportProcessor{
-		DB:   dbQueries,
-		Pool: pool,
-		IGDB: igdbClient,
+		DB:          dbQueries,
+		Pool:        pool,
+		IGDB:        igdbClient,
+		RedisClient: redisClient,
 	}
 
 	asynqMux.HandleFunc(tasks.TypeImportSteamGames, steamProcessor.ProcessTask)

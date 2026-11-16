@@ -32,6 +32,7 @@ type ImportTestEnv struct {
 	DB            *database.Queries
 	Pool          *pgxpool.Pool
 	IGDBClient    *igdb.Client
+	RedisClient   *redis.Client
 }
 
 const (
@@ -79,6 +80,7 @@ func setupImportTestEnv(t *testing.T) *ImportTestEnv {
 		DB:            dbQueries,
 		Pool:          pool,
 		IGDBClient:    igdbClient,
+		RedisClient:   redisClient,
 	}
 }
 
@@ -209,4 +211,123 @@ func TestWorker_SteamImportProcess(t *testing.T) {
 			}
 		}
 	})
+}
+
+func runWorkerWithSteamResponse(t *testing.T, env *ImportTestEnv, steamJSON string, task *asynq.Task) {
+	t.Helper()
+
+	defaultTransport := http.DefaultClient.Transport
+	http.DefaultClient.Transport = env.MockTransport
+	t.Cleanup(func() {
+		http.DefaultClient.Transport = defaultTransport
+	})
+
+	env.MockTransport.roundTripFunc = func(req *http.Request) (*http.Response, error) {
+		urlString := req.URL.String()
+		if strings.Contains(urlString, "api.steampowered.com") {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(steamJSON)),
+			}, nil
+		}
+		if strings.Contains(urlString, "api.igdb.com") {
+			igdbJSON := `[{
+				"id": 3000,
+				"name": "Wishlisted Game",
+				"cover": {"image_id": "co_wish"},
+				"external_games": [{"external_game_source": 1, "uid": "30"}]
+			}]`
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(igdbJSON)),
+			}, nil
+		}
+		return nil, nil
+	}
+
+	processor := workers.SteamImportProcessor{
+		DB:          env.DB,
+		Pool:        env.Pool,
+		IGDB:        env.IGDBClient,
+		RedisClient: env.RedisClient,
+	}
+	require.NoError(t, processor.ProcessTask(context.Background(), task))
+}
+
+func TestWorker_SteamImportPrivateProfile(t *testing.T) {
+	env := setupImportTestEnv(t)
+	userIDString := seedUser(t, env.Handler.DB)
+	var userUUID pgtype.UUID
+	_ = userUUID.Scan(userIDString)
+
+	task, err := tasks.NewSteamImportTask(userIDString, testSteamUserID)
+	require.NoError(t, err)
+
+	runWorkerWithSteamResponse(t, env, `{"response":{}}`, task)
+
+	logs, err := env.DB.GetUserLogs(context.Background(), userUUID)
+	require.NoError(t, err)
+	assert.Empty(t, logs)
+
+	status, err := tasks.GetImportStatus(context.Background(), env.RedisClient, tasks.SourceLibrary, userIDString)
+	require.NoError(t, err)
+	require.NotNil(t, status)
+	assert.Equal(t, tasks.StateFailed, status.State)
+	assert.Equal(t, tasks.ReasonPrivateProfile, status.Reason)
+}
+
+func TestWorker_SteamWishlistImport(t *testing.T) {
+	env := setupImportTestEnv(t)
+	userIDString := seedUser(t, env.Handler.DB)
+	var userUUID pgtype.UUID
+	_ = userUUID.Scan(userIDString)
+
+	task, err := tasks.NewSteamWishlistImportTask(userIDString, testSteamUserID)
+	require.NoError(t, err)
+
+	runWorkerWithSteamResponse(t, env, `{"response":{"items":[{"appid":30,"priority":1,"date_added":1700000000},{"appid":31,"priority":2,"date_added":1700000001}]}}`, task)
+
+	logs, err := env.DB.GetUserLogs(context.Background(), userUUID)
+	require.NoError(t, err)
+	require.Len(t, logs, 1)
+	assert.Equal(t, int64(3000), logs[0].GameID)
+	assert.Equal(t, database.LogStatusWishlist, logs[0].Status)
+
+	status, err := tasks.GetImportStatus(context.Background(), env.RedisClient, tasks.SourceWishlist, userIDString)
+	require.NoError(t, err)
+	require.NotNil(t, status)
+	assert.Equal(t, tasks.StateCompleted, status.State)
+	assert.Equal(t, 1, status.Imported)
+	assert.Equal(t, 1, status.Skipped)
+}
+
+func TestImportHandler_Status(t *testing.T) {
+	env := setupImportTestEnv(t)
+	env.Handler.RedisClient = env.RedisClient
+	userIDString := seedUser(t, env.Handler.DB)
+	var userUUID pgtype.UUID
+	_ = userUUID.Scan(userIDString)
+	seedSteamAccount(t, env.Handler.DB, userUUID)
+
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/me/import/steam", nil)
+	rec := httptest.NewRecorder()
+	c := env.Echo.NewContext(req, rec)
+	c.Set("user_id", userIDString)
+	require.NoError(t, env.Handler.ImportSteamGames(c))
+	assert.Equal(t, http.StatusAccepted, rec.Result().StatusCode)
+
+	// second import while the first one is queued is rejected
+	rec = httptest.NewRecorder()
+	c = env.Echo.NewContext(httptest.NewRequest(http.MethodPost, "/api/v1/me/import/steam", nil), rec)
+	c.Set("user_id", userIDString)
+	require.NoError(t, env.Handler.ImportSteamGames(c))
+	assert.Equal(t, http.StatusConflict, rec.Result().StatusCode)
+
+	rec = httptest.NewRecorder()
+	c = env.Echo.NewContext(httptest.NewRequest(http.MethodGet, "/api/v1/me/import/steam/status", nil), rec)
+	c.Set("user_id", userIDString)
+	require.NoError(t, env.Handler.GetSteamImportStatus(c))
+	assert.Equal(t, http.StatusOK, rec.Result().StatusCode)
+	assert.Contains(t, rec.Body.String(), `"library":{"state":"queued"`)
+	assert.Contains(t, rec.Body.String(), `"wishlist":null`)
 }
