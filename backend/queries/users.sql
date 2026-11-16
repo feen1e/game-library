@@ -73,3 +73,13 @@ WHERE id = @user_id;
 UPDATE users
 SET password_hash = @password_hash
 WHERE id = @user_id;
+
+-- name: UpdateUserBio :exec
+UPDATE users
+SET bio = @bio,
+    updated_at = NOW()
+WHERE id = @user_id;
+
+-- name: DeleteUser :execrows
+DELETE FROM users
+WHERE id = @user_id;

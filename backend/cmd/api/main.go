@@ -196,6 +196,7 @@ func main() {
 	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
 	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail, credentialsLimit)
 	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword, credentialsLimit)
+	v1requiredAuth.DELETE("/me", authHandler.DeleteAccount, credentialsLimit)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)

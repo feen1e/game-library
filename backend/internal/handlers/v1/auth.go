@@ -1,15 +1,16 @@
 package v1
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/mail"
 	"strings"
-	"time"
 
 	"github.com/alexedwards/argon2id"
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
+	"github.com/feen1e/game-library/backend/internal/tasks"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -249,25 +250,14 @@ func (h *AuthHandler) Login(c *echo.Context) error {
 
 // POST /api/v1/auth/logout
 func (h *AuthHandler) Logout(c *echo.Context) error {
-	cookie, err := c.Cookie("session_id")
+	cookie, err := c.Cookie(auth.SessionCookieName)
 	if err == nil && cookie.Value != "" {
-		context := c.Request().Context()
-		redisKey := "session:" + cookie.Value
-		err := h.RedisClient.Del(context, redisKey).Err()
-		if err != nil {
+		if err := auth.DeleteSession(c.Request().Context(), h.RedisClient, cookie.Value); err != nil {
 			c.Logger().Error("Failed to delete session from Redis", "error", err)
 		}
 	}
 
-	c.SetCookie(&http.Cookie{
-		Name:     "session_id",
-		Value:    "",
-		Path:     "/",
-		Expires:  time.Unix(0, 0),
-		HttpOnly: true,
-		Secure:   true,
-		SameSite: http.SameSiteLaxMode,
-	})
+	auth.ClearSessionCookie(c)
 
 	return c.JSON(http.StatusOK, map[string]string{"message": "Logout successful"})
 }
@@ -460,7 +450,78 @@ func (h *AuthHandler) ChangePassword(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to update password"})
 	}
 
+	// log out all other devices
+	currentSession := ""
+	if cookie, err := c.Cookie(auth.SessionCookieName); err == nil {
+		currentSession = cookie.Value
+	}
+	if err := auth.DeleteUserSessions(ctx, h.RedisClient, userIDString, currentSession); err != nil {
+		c.Logger().Warn("Failed to invalidate other sessions after password change", "error", err)
+	}
+
 	return c.JSON(http.StatusOK, map[string]string{"message": "Password updated successfully"})
+}
+
+// DELETE /api/v1/me
+func (h *AuthHandler) DeleteAccount(c *echo.Context) error {
+	var req DeleteAccountRequest
+	// decoded directly, because the body of DELETE requests may be ignored by generic binders
+	if err := json.NewDecoder(c.Request().Body).Decode(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Username confirmation is required"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	user, err := h.DB.GetUserCredentials(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch user in DeleteAccount", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	if !strings.EqualFold(strings.TrimSpace(req.ConfirmUsername), user.Username) {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Username confirmation does not match"})
+	}
+
+	// accounts with a local password must confirm the deletion with it
+	if user.PasswordHash.Valid && user.PasswordHash.String != "" {
+		match, err := argon2id.ComparePasswordAndHash(req.Password, user.PasswordHash.String)
+		if err != nil {
+			c.Logger().Error("Argon2id comparison error", "error", err)
+			return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+		}
+		if !match {
+			return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Incorrect password"})
+		}
+	}
+
+	// accounts, logs, reviews, kudos, lists, favorites and follows are removed by ON DELETE CASCADE
+	if _, err := h.DB.DeleteUser(ctx, userUUID); err != nil {
+		c.Logger().Error("Failed to delete user", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to delete account"})
+	}
+
+	if err := auth.DeleteUserSessions(ctx, h.RedisClient, userIDString, ""); err != nil {
+		c.Logger().Warn("Failed to delete sessions of deleted user", "error", err)
+	}
+	if cookie, err := c.Cookie(auth.SessionCookieName); err == nil && cookie.Value != "" {
+		// sessions created before the session index existed are not in the set
+		_ = auth.DeleteSession(ctx, h.RedisClient, cookie.Value)
+	}
+	if err := tasks.DeleteImportStatuses(ctx, h.RedisClient, userIDString); err != nil {
+		c.Logger().Warn("Failed to delete import statuses of deleted user", "error", err)
+	}
+
+	auth.ClearSessionCookie(c)
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Account deleted"})
 }
 
 func (h *AuthHandler) getLoggedInUser(c *echo.Context) (pgtype.UUID, bool) {
