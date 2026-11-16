@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
@@ -153,6 +154,26 @@ func main() {
 	authMiddleware := middleware.RequireAuth(redisClient)
 	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
+	var noLimit echo.MiddlewareFunc = func(next echo.HandlerFunc) echo.HandlerFunc { return next }
+	apiLimit, loginLimit, registerLimit, credentialsLimit := noLimit, noLimit, noLimit, noLimit
+	if os.Getenv("RATE_LIMIT_ENABLED") != "false" {
+		apiLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "api", Limit: 600, Window: time.Minute, Skipper: middleware.SkipNonAPI,
+		})
+		// protects passwords against guessing
+		loginLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "login", Limit: 10, Window: time.Minute,
+		})
+		registerLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "register", Limit: 10, Window: time.Hour,
+		})
+		// endpoints verifying the current password of a logged-in user
+		credentialsLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "credentials", Limit: 10, Window: 15 * time.Minute,
+		})
+	}
+	e.Use(apiLimit)
+
 	e.GET("/", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
 	}, authMiddleware) // middleware test
@@ -168,13 +189,13 @@ func main() {
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
 	v1api.GET("/auth/:provider/callback", authHandler.Callback)
-	v1api.POST("/auth/register", authHandler.Register)
-	v1api.POST("/auth/login", authHandler.Login)
+	v1api.POST("/auth/register", authHandler.Register, registerLimit)
+	v1api.POST("/auth/login", authHandler.Login, loginLimit)
 	v1api.POST("/auth/logout", authHandler.Logout)
-	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials, credentialsLimit)
 	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
-	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
-	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword)
+	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail, credentialsLimit)
+	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword, credentialsLimit)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
