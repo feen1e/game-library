@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"time"
 
@@ -35,8 +36,10 @@ func (c *Client) SetHttpClientTransport(t http.RoundTripper) {
 	c.httpClient.Transport = t
 }
 
+const accessTokenKey = "igdb:access_token"
+
 func (c *Client) getAccessToken(ctx context.Context) (string, error) {
-	redisKey := "igdb:access_token"
+	redisKey := accessTokenKey
 	token, err := c.redisClient.Get(ctx, redisKey).Result()
 	if err == nil && token != "" {
 		return token, nil
@@ -70,11 +73,17 @@ func (c *Client) getAccessToken(ctx context.Context) (string, error) {
 		return "", err
 	}
 
-	ttl := time.Duration(authData.ExpiresIn)*time.Second - (24 * time.Hour)
+	lifetime := time.Duration(authData.ExpiresIn) * time.Second
+	ttl := lifetime - 24*time.Hour
+	if ttl <= 0 {
+		ttl = lifetime / 2
+	}
+	if ttl <= 0 {
+		return authData.AccessToken, nil
+	}
 
-	err = c.redisClient.Set(ctx, redisKey, authData.AccessToken, ttl).Err()
-	if err != nil {
-		return "", fmt.Errorf("failed to cache igdb token: %w", err)
+	if err := c.redisClient.Set(ctx, redisKey, authData.AccessToken, ttl).Err(); err != nil {
+		slog.Warn("Failed to cache IGDB access token in Redis", "error", err)
 	}
 
 	return authData.AccessToken, nil
@@ -111,6 +120,11 @@ func (c *Client) Post(ctx context.Context, endpoint string, apicalypseQuery stri
 	body, err := io.ReadAll(resp.Body)
 	if err != nil {
 		return nil, err
+	}
+
+	// delete the token if it was revoked or expired early
+	if resp.StatusCode == http.StatusUnauthorized {
+		_ = c.redisClient.Del(ctx, accessTokenKey).Err()
 	}
 
 	if resp.StatusCode != http.StatusOK {

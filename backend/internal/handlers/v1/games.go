@@ -30,7 +30,7 @@ func (h *GameHandler) Search(c *echo.Context) error {
 	if strings.TrimSpace(searchQuery) == "" {
 		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Search query cannot be empty"})
 	}
-	searchQuery = strings.ReplaceAll(searchQuery, `"`, `\"`)
+	searchQuery = escapeApicalypseString(searchQuery)
 
 	var limit uint64 = 20
 	if searchLimit := strings.TrimSpace(c.QueryParam("limit")); searchLimit != "" {
@@ -54,7 +54,7 @@ func (h *GameHandler) Search(c *echo.Context) error {
 	igdbQuery := fmt.Sprintf(`
 		search "%s";
 		fields id, name, cover.image_id, first_release_date, external_games.external_game_source, external_games.uid;
-		where cover != null & ((game_type = 0 & version_parent = null) | game_type = (8, 9, 10));;
+		where cover != null & ((game_type = 0 & version_parent = null) | game_type = (8, 9, 10));
 		limit %d;
 		offset %d;
 	`, searchQuery, limit, limit*(page-1))
@@ -95,42 +95,7 @@ func (h *GameHandler) Search(c *echo.Context) error {
 		})
 	}
 
-	go func(games []models.IGDBGame) {
-		bgCtx := context.Background()
-		for _, g := range games {
-			var coverID string
-			if g.Cover.ImageID != "" {
-				coverID = g.Cover.ImageID
-			}
-
-			var steamAppID pgtype.Int8
-			for _, ext := range g.ExternalGames {
-				if ext.GameSource == 1 {
-					if parsedID, err := strconv.ParseInt(ext.UID, 10, 64); err == nil {
-						steamAppID = pgtype.Int8{
-							Int64: parsedID,
-							Valid: true,
-						}
-					}
-					break
-				}
-			}
-
-			err := h.DB.UpsertGame(bgCtx, database.UpsertGameParams{
-				ID:    g.ID,
-				Title: g.Name,
-				CoverID: pgtype.Text{
-					String: coverID,
-					Valid:  coverID != "",
-				},
-				SteamAppID: steamAppID,
-			})
-
-			if err != nil {
-				c.Logger().Warn("Failed to background upsert game", "game_id", g.ID, "error", err)
-			}
-		}
-	}(igdbGames)
+	h.upsertGamesAsync(c, igdbGames)
 
 	return c.JSON(http.StatusOK, results)
 }
@@ -147,11 +112,42 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	ctx := c.Request().Context()
 	redisKey := fmt.Sprintf("game:details:%d", gameID)
 
-	cachedData, err := h.RedisClient.Get(ctx, redisKey).Result()
-	if err == nil && cachedData != "" {
-		c.Response().Header().Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
-		return c.String(http.StatusOK, cachedData)
+	// IGDB metadata is cached, the average rating is always read from the database,
+	// so new ratings are visible immediately
+	var response models.GameDetailsResult
+	cachedData, err := h.RedisClient.Get(ctx, redisKey).Bytes()
+	if err != nil || json.Unmarshal(cachedData, &response) != nil {
+		details, status, errMessage := h.fetchGameDetails(c, gameID)
+		if details == nil {
+			return c.JSON(status, map[string]string{"error": errMessage})
+		}
+		response = *details
+
+		if responseBytes, err := json.Marshal(response); err == nil {
+			err = h.RedisClient.Set(ctx, redisKey, responseBytes, 7*24*time.Hour).Err()
+			if err != nil {
+				c.Logger().Warn("Failed to save game details to Redis", "game_id", gameID, "err", err)
+			}
+		}
 	}
+
+	avgRating, err := h.DB.GetAverageRatingForGame(ctx, gameID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch average rating", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	response.Rating = nil
+	if avgRating > 0 {
+		response.Rating = &avgRating
+	}
+
+	return c.JSON(http.StatusOK, response)
+}
+
+// fetchGameDetails downloads game details from IGDB and maps them to the API format
+func (h *GameHandler) fetchGameDetails(c *echo.Context, gameID int64) (*models.GameDetailsResult, int, string) {
+	ctx := c.Request().Context()
 
 	igdbQuery := fmt.Sprintf(`
 		fields id, name, summary, storyline, first_release_date, cover.image_id, genres.name, platforms.name, screenshots.image_id, involved_companies.company.name, involved_companies.developer, involved_companies.publisher;
@@ -162,12 +158,12 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 	rawJSON, err := h.IGDB.Post(ctx, "games", igdbQuery)
 	if err != nil {
 		c.Logger().Error("Failed to fetch game details from IGDB", "game_id", gameID, "error", err)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to fetch game details"})
+		return nil, http.StatusInternalServerError, "Failed to fetch game details"
 	}
 
 	var igdbResults []models.IGDBGameDetails
 	if err := json.Unmarshal(rawJSON, &igdbResults); err != nil || len(igdbResults) == 0 {
-		return c.JSON(http.StatusNotFound, map[string]string{"error": "Game not found"})
+		return nil, http.StatusNotFound, "Game not found"
 	}
 
 	rawGame := igdbResults[0]
@@ -215,44 +211,19 @@ func (h *GameHandler) GetDetails(c *echo.Context) error {
 		releaseDate = &formattedDate
 	}
 
-	var rating *float64
-
-	avgRating, err := h.DB.GetAverageRatingForGame(ctx, gameID)
-	if err != nil {
-		c.Logger().Error("Failed to fetch average rating", "error", err)
-		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
-	}
-
-	// Check if the database returned a real number or NULL
-	if avgRating > 0 {
-		rating = &avgRating
-	} else {
-		rating = nil
-	}
-
-	response := models.GameDetailsResult{
+	return &models.GameDetailsResult{
 		ID:          gameID,
 		Title:       rawGame.Name,
 		Summary:     rawGame.Summary,
 		Storyline:   rawGame.Storyline,
 		CoverURL:    coverURL,
 		ReleaseDate: releaseDate,
-		Rating:      rating,
 		Genres:      genres,
 		Platforms:   platforms,
 		Developers:  developers,
 		Publishers:  publishers,
 		Screenshots: screenshots,
-	}
-
-	if responseBytes, err := json.Marshal(response); err == nil {
-		err = h.RedisClient.Set(ctx, redisKey, responseBytes, 7*24*time.Hour).Err()
-		if err != nil {
-			c.Logger().Warn("Failed to save game details to Redis", "game_id", gameID, "err", err)
-		}
-	}
-
-	return c.JSON(http.StatusOK, response)
+	}, http.StatusOK, ""
 }
 
 // endpoints for homepage
@@ -404,6 +375,7 @@ func (h *GameHandler) fetchAndCacheIGDBList(c *echo.Context, igdbQuery string, r
 }
 
 func (h *GameHandler) upsertGamesAsync(c *echo.Context, games []models.IGDBGame) {
+	logger := c.Logger()
 	go func(games []models.IGDBGame) {
 		bgCtx := context.Background()
 		for _, g := range games {
@@ -435,8 +407,14 @@ func (h *GameHandler) upsertGamesAsync(c *echo.Context, games []models.IGDBGame)
 				SteamAppID: steamAppID,
 			})
 			if err != nil {
-				c.Logger().Warn("Failed to background upsert game", "game_id", g.ID, "error", err)
+				logger.Warn("Failed to background upsert game", "game_id", g.ID, "error", err)
 			}
 		}
 	}(games)
+}
+
+// escapeApicalypseString escapes user input placed inside a double-quoted Apicalypse string.
+func escapeApicalypseString(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	return strings.ReplaceAll(s, `"`, `\"`)
 }
