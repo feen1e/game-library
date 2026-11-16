@@ -543,3 +543,51 @@ func (h *AuthHandler) getLoggedInUser(c *echo.Context) (pgtype.UUID, bool) {
 
 	return pgtype.UUID{}, false
 }
+
+// DELETE /api/v1/me/accounts/:provider
+func (h *AuthHandler) UnlinkProvider(c *echo.Context) error {
+	provider := database.AuthProvider(c.Param("provider"))
+	if provider != database.AuthProviderGoogle && provider != database.AuthProviderSteam {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Unsupported provider"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	ctx := c.Request().Context()
+	linked, err := h.DB.GetUserLinkedProviders(ctx, userUUID)
+	if err != nil {
+		c.Logger().Error("Failed to fetch linked providers", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	isLinked := false
+	for _, account := range linked {
+		if account.Provider == provider {
+			isLinked = true
+			break
+		}
+	}
+	if !isLinked {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "This account is not linked"})
+	}
+
+	removed, err := h.DB.DeleteProviderAccount(ctx, database.DeleteProviderAccountParams{
+		UserID:   userUUID,
+		Provider: provider,
+	})
+	if err != nil {
+		c.Logger().Error("Failed to unlink provider", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to unlink account"})
+	}
+	if removed == 0 {
+		return c.JSON(http.StatusConflict, map[string]string{
+			"error": "This is your only sign-in method. Set a password or link another account first",
+		})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Account unlinked"})
+}

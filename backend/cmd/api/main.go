@@ -217,8 +217,10 @@ func main() {
 
 	// profiles
 	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
+	v1requiredAuth.PATCH("/me/profile", profileHandler.UpdateProfile)
 	v1requiredAuth.GET("/me/library", profileHandler.GetMyLibrary)
 	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
+	v1requiredAuth.DELETE("/me/accounts/:provider", authHandler.UnlinkProvider)
 	v1requiredAuth.GET("/me/library/recent", profileHandler.GetMyRecentLibrary)
 	v1requiredAuth.GET("/me/lists/recent", profileHandler.GetMyRecentLists)
 	v1requiredAuth.GET("/me/reviews/recent", profileHandler.GetMyRecentReviews)

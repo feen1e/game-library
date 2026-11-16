@@ -39,6 +39,10 @@ type ChangePasswordRequest struct {
 	NewPassword     string `json:"new_password" validate:"required,min=16,max=128"`
 }
 
+type UpdateProfileRequest struct {
+	Bio string `json:"bio" validate:"max=500"`
+}
+
 type DeleteAccountRequest struct {
 	Password        string `json:"password"`
 	ConfirmUsername string `json:"confirm_username" validate:"required"`
