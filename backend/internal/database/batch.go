@@ -184,7 +184,9 @@ func (b *UpsertGameBatchBatchResults) Close() error {
 const upsertUserLogBatch = `-- name: UpsertUserLogBatch :batchexec
 INSERT INTO user_logs (user_id, game_id, status, playtime)
 VALUES ($1, $2, $3, $4)
-ON CONFLICT (user_id, game_id) DO NOTHING
+ON CONFLICT (user_id, game_id) DO UPDATE
+SET playtime = GREATEST(user_logs.playtime, EXCLUDED.playtime)
+WHERE user_logs.playtime IS DISTINCT FROM GREATEST(user_logs.playtime, EXCLUDED.playtime)
 `
 
 type UpsertUserLogBatchBatchResults struct {

@@ -27,7 +27,9 @@ RETURNING *;
 -- name: UpsertUserLogBatch :batchexec
 INSERT INTO user_logs (user_id, game_id, status, playtime)
 VALUES (@user_id, @game_id, @status, @playtime)
-ON CONFLICT (user_id, game_id) DO NOTHING;
+ON CONFLICT (user_id, game_id) DO UPDATE
+SET playtime = GREATEST(user_logs.playtime, EXCLUDED.playtime)
+WHERE user_logs.playtime IS DISTINCT FROM GREATEST(user_logs.playtime, EXCLUDED.playtime);
 
 -- name: DeleteUserLog :exec
 DELETE FROM user_logs
