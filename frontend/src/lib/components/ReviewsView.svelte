@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import { ApiError } from '#lib/api.ts';
 	import UserReviewCard from '#lib/components/UserReviewCard.svelte';
@@ -56,9 +57,10 @@
 	<div>
 		<a
 			href={profileHref ?? resolve('/profile/[username]', { username })}
-			class="text-sm text-gray-500 transition-colors hover:text-blue-500"
+			class="inline-flex items-center gap-1 text-sm text-gray-500 transition-colors hover:text-blue-500"
 		>
-			← Back to profile
+			<Icon name="arrow-left" />
+			Back to profile
 		</a>
 		<h1 class="mt-1 text-2xl font-bold text-black">
 			{isOwnProfile ? 'Your reviews' : `${username}’s reviews`}

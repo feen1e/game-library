@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { goto, invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.ts';
@@ -168,8 +169,12 @@
 <div class="space-y-8">
 	<!-- Header -->
 	<section class="space-y-4">
-		<a href={backHref} class="text-sm text-gray-500 transition-colors hover:text-blue-500">
-			← {data.isOwner ? 'Your lists' : `${list.username}’s lists`}
+		<a
+			href={backHref}
+			class="inline-flex items-center gap-1 text-sm text-gray-500 transition-colors hover:text-blue-500"
+		>
+			<Icon name="arrow-left" />
+			{data.isOwner ? 'Your lists' : `${list.username}’s lists`}
 		</a>
 
 		{#if isEditing}
