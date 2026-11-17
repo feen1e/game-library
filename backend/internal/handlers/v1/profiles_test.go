@@ -208,3 +208,56 @@ func TestProfileHandler_GetLibrary(t *testing.T) {
 		assert.Equal(t, http.StatusNotFound, rec.Code)
 	})
 }
+
+func TestProfileHandler_GetMyAuthInfo(t *testing.T) {
+	env := setupProfileTestEnv(t)
+	ctx := context.Background()
+	_, _ = env.Pool.Exec(ctx, "TRUNCATE TABLE accounts CASCADE;")
+	userIDString, userUUID, _ := seedProfileTestData(t, env.DB)
+
+	getAuthInfo := func(t *testing.T, userID string) models.AuthInfoResponse {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/me/accounts", nil)
+		rec := httptest.NewRecorder()
+		c := env.Echo.NewContext(req, rec)
+		c.Set("user_id", userID)
+		require.NoError(t, env.Handler.GetMyAuthInfo(c))
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		var info models.AuthInfoResponse
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &info))
+		return info
+	}
+
+	t.Run("Returns email, password flag and no providers", func(t *testing.T) {
+		info := getAuthInfo(t, userIDString)
+		assert.Equal(t, "tester@example.com", info.Email)
+		assert.True(t, info.HasPassword)
+		assert.Empty(t, info.LinkedProviders)
+	})
+
+	t.Run("Lists linked providers in the order they were linked", func(t *testing.T) {
+		for i, provider := range []database.AuthProvider{database.AuthProviderSteam, database.AuthProviderGoogle} {
+			_, err := env.DB.CreateAccount(ctx, database.CreateAccountParams{
+				UserID:         userUUID,
+				Provider:       provider,
+				ProviderUserID: fmt.Sprintf("tester-%d", i),
+			})
+			require.NoError(t, err)
+		}
+
+		info := getAuthInfo(t, userIDString)
+		assert.Equal(t, []string{"steam", "google"}, info.LinkedProviders)
+	})
+
+	t.Run("Reports a missing password for social-only accounts", func(t *testing.T) {
+		user, err := env.DB.CreateUser(ctx, database.CreateUserParams{Username: "socialonly"})
+		require.NoError(t, err)
+		b := user.ID.Bytes
+		socialID := fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+
+		info := getAuthInfo(t, socialID)
+		assert.False(t, info.HasPassword)
+		assert.Empty(t, info.Email)
+	})
+}
