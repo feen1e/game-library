@@ -25,8 +25,26 @@ import {
 	type ListDetails,
 	type FollowUserItem,
 	type PopularGameResult,
-	type PopularReviewResult
+	type PopularReviewResult,
+	type ImportStatusResponse,
+	type UpdateProfileRequest,
+	type DeleteAccountRequest,
+	type AuthProvider,
+	type LibraryQuery,
+	type LibraryPageResult,
+	type FavoriteGame
 } from './types';
+
+export function libraryQueryString(query: LibraryQuery = {}): string {
+	const params = new URLSearchParams();
+	if (query.page) params.set('page', String(query.page));
+	if (query.limit) params.set('limit', String(query.limit));
+	if (query.status && query.status !== 'all') params.set('status', query.status);
+	if (query.q?.trim()) params.set('q', query.q.trim());
+	if (query.sort) params.set('sort', query.sort);
+	const qs = params.toString();
+	return qs ? `?${qs}` : '';
+}
 
 export class ApiError extends Error {
 	status: number;
@@ -107,14 +125,35 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 				request<ApiMessageResponse>('/me/password', {
 					method: 'PATCH',
 					body: JSON.stringify(body)
-				})
+				}),
+
+			deleteAccount: (body: DeleteAccountRequest) =>
+				request<ApiMessageResponse>('/me', {
+					method: 'DELETE',
+					body: JSON.stringify(body)
+				}),
+
+			unlinkProvider: (provider: AuthProvider) =>
+				request<ApiMessageResponse>(`/me/accounts/${provider}`, { method: 'DELETE' })
 		},
 
 		profile: {
 			getMe: () => request<UserStatsResult>('/me'),
+			updateProfile: (body: UpdateProfileRequest) =>
+				request<ApiMessageResponse>('/me/profile', {
+					method: 'PATCH',
+					body: JSON.stringify(body)
+				}),
 			getMyAuthInfo: () => request<UserAuthInfo>('/me/accounts'),
-			getMyLibrary: () => request<LibraryGameResult[]>('/me/library'),
+			getMyLibrary: (query?: LibraryQuery) =>
+				request<LibraryPageResult>(`/me/library${libraryQueryString(query)}`),
 			getMyFollowStats: () => request<FollowStatsResult>('/me/follow-stats'),
+			getMyFavorites: () => request<FavoriteGame[]>('/me/favorites'),
+			setMyFavorites: (gameIds: number[]) =>
+				request<ApiMessageResponse>('/me/favorites', {
+					method: 'PUT',
+					body: JSON.stringify({ game_ids: gameIds })
+				}),
 			getMyRecentLibrary: () => request<LibraryGameResult[]>('/me/library/recent'),
 			getMyRecentReviews: () => request<UserReviewResult[]>('/me/reviews/recent'),
 			getMyRecentLists: () => request<ListSummary[]>('/me/lists/recent'),
@@ -131,8 +170,12 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 
 			getByUsername: (username: string) =>
 				request<UserStatsResult>(`/profile/${encodeURIComponent(username)}`),
-			getLibraryByUsername: (username: string) =>
-				request<LibraryGameResult[]>(`/profile/${encodeURIComponent(username)}/library`),
+			getLibraryByUsername: (username: string, query?: LibraryQuery) =>
+				request<LibraryPageResult>(
+					`/profile/${encodeURIComponent(username)}/library${libraryQueryString(query)}`
+				),
+			getFavorites: (username: string) =>
+				request<FavoriteGame[]>(`/profile/${encodeURIComponent(username)}/favorites`),
 			getFollowStats: (username: string) =>
 				request<FollowStatsResult>(`/profile/${encodeURIComponent(username)}/follow-stats`),
 			getRecentLibrary: (username: string) =>
@@ -224,7 +267,12 @@ export function createApiClient(customFetch: FetchFunc = fetch) {
 			steam: () =>
 				request<ApiMessageResponse>('/me/import/steam', {
 					method: 'POST'
-				})
+				}),
+			steamWishlist: () =>
+				request<ApiMessageResponse>('/me/import/steam/wishlist', {
+					method: 'POST'
+				}),
+			steamStatus: () => request<ImportStatusResponse>('/me/import/steam/status')
 		},
 
 		lists: {
