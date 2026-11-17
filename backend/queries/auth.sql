@@ -47,3 +47,18 @@ ORDER BY created_at ASC;
 SELECT email, (password_hash IS NOT NULL AND password_hash != '') AS has_password
 FROM users
 WHERE id = @user_id;
+
+-- name: DeleteProviderAccount :execrows
+DELETE FROM accounts AS target
+WHERE target.user_id = @user_id
+  AND target.provider = @provider
+  AND (
+    EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.id = @user_id AND u.password_hash IS NOT NULL AND u.password_hash != ''
+    )
+    OR EXISTS (
+        SELECT 1 FROM accounts other
+        WHERE other.user_id = @user_id AND other.provider != @provider
+    )
+  );

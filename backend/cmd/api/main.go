@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 
 	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/feen1e/game-library/backend/internal/database"
@@ -153,6 +154,26 @@ func main() {
 	authMiddleware := middleware.RequireAuth(redisClient)
 	optionalAuthMiddleware := middleware.OptionalAuth(redisClient)
 
+	var noLimit echo.MiddlewareFunc = func(next echo.HandlerFunc) echo.HandlerFunc { return next }
+	apiLimit, loginLimit, registerLimit, credentialsLimit := noLimit, noLimit, noLimit, noLimit
+	if os.Getenv("RATE_LIMIT_ENABLED") != "false" {
+		apiLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "api", Limit: 600, Window: time.Minute, Skipper: middleware.SkipNonAPI,
+		})
+		// protects passwords against guessing
+		loginLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "login", Limit: 10, Window: time.Minute,
+		})
+		registerLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "register", Limit: 10, Window: time.Hour,
+		})
+		// endpoints verifying the current password of a logged-in user
+		credentialsLimit = middleware.RateLimit(redisClient, middleware.RateLimitConfig{
+			Name: "credentials", Limit: 10, Window: 15 * time.Minute,
+		})
+	}
+	e.Use(apiLimit)
+
 	e.GET("/", func(c *echo.Context) error {
 		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
 	}, authMiddleware) // middleware test
@@ -168,13 +189,14 @@ func main() {
 	// auth
 	v1api.GET("/auth/:provider", authHandler.SocialLogin)
 	v1api.GET("/auth/:provider/callback", authHandler.Callback)
-	v1api.POST("/auth/register", authHandler.Register)
-	v1api.POST("/auth/login", authHandler.Login)
+	v1api.POST("/auth/register", authHandler.Register, registerLimit)
+	v1api.POST("/auth/login", authHandler.Login, loginLimit)
 	v1api.POST("/auth/logout", authHandler.Logout)
-	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials)
+	v1requiredAuth.POST("/me/credentials", authHandler.SetCredentials, credentialsLimit)
 	v1requiredAuth.PATCH("/me/username", authHandler.ChangeUsername)
-	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail)
-	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword)
+	v1requiredAuth.PATCH("/me/email", authHandler.ChangeEmail, credentialsLimit)
+	v1requiredAuth.PATCH("/me/password", authHandler.ChangePassword, credentialsLimit)
+	v1requiredAuth.DELETE("/me", authHandler.DeleteAccount, credentialsLimit)
 
 	// games
 	v1api.GET("/games/search", gameHandler.Search)
@@ -195,21 +217,23 @@ func main() {
 
 	// profiles
 	v1requiredAuth.GET("/me", profileHandler.GetMyProfile)
+	v1requiredAuth.PATCH("/me/profile", profileHandler.UpdateProfile)
 	v1requiredAuth.GET("/me/library", profileHandler.GetMyLibrary)
 	v1requiredAuth.GET("/me/accounts", profileHandler.GetMyAuthInfo)
+	v1requiredAuth.DELETE("/me/accounts/:provider", authHandler.UnlinkProvider)
 	v1requiredAuth.GET("/me/library/recent", profileHandler.GetMyRecentLibrary)
 	v1requiredAuth.GET("/me/lists/recent", profileHandler.GetMyRecentLists)
 	v1requiredAuth.GET("/me/reviews/recent", profileHandler.GetMyRecentReviews)
 	v1requiredAuth.GET("/me/reviews", profileHandler.GetMyReviews)
 
-	v1requiredAuth.GET("/profile/:username", profileHandler.GetProfile)
-	v1requiredAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
-	v1requiredAuth.GET("/profile/:username/favorites", listHandler.GetUserFavorites)
-	v1requiredAuth.GET("/profile/:username/lists", listHandler.GetUserLists)
-	v1requiredAuth.GET("/profile/:username/reviews", profileHandler.GetReviews)
-	v1requiredAuth.GET("/profile/:username/library/recent", profileHandler.GetRecentLibrary)
-	v1requiredAuth.GET("/profile/:username/lists/recent", profileHandler.GetRecentLists)
-	v1requiredAuth.GET("/profile/:username/reviews/recent", profileHandler.GetRecentReviews)
+	v1optionalAuth.GET("/profile/:username", profileHandler.GetProfile)
+	v1optionalAuth.GET("/profile/:username/library", profileHandler.GetLibrary)
+	v1optionalAuth.GET("/profile/:username/favorites", listHandler.GetUserFavorites)
+	v1optionalAuth.GET("/profile/:username/lists", listHandler.GetUserLists)
+	v1optionalAuth.GET("/profile/:username/reviews", profileHandler.GetReviews)
+	v1optionalAuth.GET("/profile/:username/library/recent", profileHandler.GetRecentLibrary)
+	v1optionalAuth.GET("/profile/:username/lists/recent", profileHandler.GetRecentLists)
+	v1optionalAuth.GET("/profile/:username/reviews/recent", profileHandler.GetRecentReviews)
 
 	// ratings & reviews
 	v1api.GET("/games/:game_id/ratings", reviewHandler.GetGameRatings)
@@ -234,9 +258,9 @@ func main() {
 	v1requiredAuth.GET("/me/follow-stats", followsHandler.GetMyFollowStats)
 	v1requiredAuth.GET("/me/followers", followsHandler.GetMyFollowers)
 	v1requiredAuth.GET("/me/following", followsHandler.GetMyFollowing)
-	v1requiredAuth.GET("/profile/:username/follow-stats", followsHandler.GetFollowStats)
-	v1requiredAuth.GET("/profile/:username/followers", followsHandler.GetFollowers)
-	v1requiredAuth.GET("/profile/:username/following", followsHandler.GetFollowing)
+	v1optionalAuth.GET("/profile/:username/follow-stats", followsHandler.GetFollowStats)
+	v1optionalAuth.GET("/profile/:username/followers", followsHandler.GetFollowers)
+	v1optionalAuth.GET("/profile/:username/following", followsHandler.GetFollowing)
 	v1requiredAuth.POST("/profile/:username/follow", followsHandler.FollowUser)
 	v1requiredAuth.DELETE("/profile/:username/follow", followsHandler.UnfollowUser)
 	v1requiredAuth.GET("/me/feed/recent", followsHandler.GetMyRecentFeed)

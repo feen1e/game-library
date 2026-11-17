@@ -55,6 +55,19 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 	return i, err
 }
 
+const deleteUser = `-- name: DeleteUser :execrows
+DELETE FROM users
+WHERE id = $1
+`
+
+func (q *Queries) DeleteUser(ctx context.Context, userID pgtype.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteUser, userID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getUserByID = `-- name: GetUserByID :one
 SELECT
     id,
@@ -186,6 +199,23 @@ func (q *Queries) GetUserCredentials(ctx context.Context, userID pgtype.UUID) (G
 		&i.PasswordHash,
 	)
 	return i, err
+}
+
+const updateUserBio = `-- name: UpdateUserBio :exec
+UPDATE users
+SET bio = $1,
+    updated_at = NOW()
+WHERE id = $2
+`
+
+type UpdateUserBioParams struct {
+	Bio    pgtype.Text `json:"bio"`
+	UserID pgtype.UUID `json:"user_id"`
+}
+
+func (q *Queries) UpdateUserBio(ctx context.Context, arg UpdateUserBioParams) error {
+	_, err := q.db.Exec(ctx, updateUserBio, arg.Bio, arg.UserID)
+	return err
 }
 
 const updateUserCredentials = `-- name: UpdateUserCredentials :exec

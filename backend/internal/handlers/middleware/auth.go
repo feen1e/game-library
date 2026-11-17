@@ -3,8 +3,8 @@ package middleware
 import (
 	"errors"
 	"net/http"
-	"time"
 
+	"github.com/feen1e/game-library/backend/internal/auth"
 	"github.com/labstack/echo/v5"
 	"github.com/redis/go-redis/v9"
 )
@@ -23,15 +23,7 @@ func RequireAuth(redisClient *redis.Client) echo.MiddlewareFunc {
 
 			if err != nil {
 				if errors.Is(err, redis.Nil) {
-					c.SetCookie(&http.Cookie{
-						Name:     "session_id",
-						Value:    "",
-						Path:     "/",
-						Expires:  time.Unix(0, 0),
-						HttpOnly: true,
-						Secure:   true,
-						SameSite: http.SameSiteLaxMode,
-					})
+					auth.ClearSessionCookie(c)
 					return c.JSON(http.StatusUnauthorized, map[string]string{"error": "Unauthorized - session expired"})
 				}
 
@@ -58,15 +50,7 @@ func OptionalAuth(redisClient *redis.Client) echo.MiddlewareFunc {
 
 			if err != nil {
 				if errors.Is(err, redis.Nil) {
-					c.SetCookie(&http.Cookie{
-						Name:     "session_id",
-						Value:    "",
-						Path:     "/",
-						Expires:  time.Unix(0, 0),
-						HttpOnly: true,
-						Secure:   true,
-						SameSite: http.SameSiteLaxMode,
-					})
+					auth.ClearSessionCookie(c)
 				} else {
 					c.Logger().Error("Redis error in optional auth middleware", "error", err)
 				}

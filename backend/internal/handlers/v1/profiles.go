@@ -35,6 +35,35 @@ func (h *ProfileHandler) GetMyProfile(c *echo.Context) error {
 	return c.JSON(http.StatusOK, response)
 }
 
+// PATCH /api/v1/me/profile
+func (h *ProfileHandler) UpdateProfile(c *echo.Context) error {
+	var req UpdateProfileRequest
+	if err := c.Bind(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Invalid JSON format"})
+	}
+	req.Bio = strings.TrimSpace(req.Bio)
+	if err := c.Validate(&req); err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": "Bio can be at most 500 characters long"})
+	}
+
+	userIDString := c.Get("user_id").(string)
+	var userUUID pgtype.UUID
+	if err := userUUID.Scan(userIDString); err != nil {
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Internal server error"})
+	}
+
+	err := h.DB.UpdateUserBio(c.Request().Context(), database.UpdateUserBioParams{
+		UserID: userUUID,
+		Bio:    pgtype.Text{String: req.Bio, Valid: true},
+	})
+	if err != nil {
+		c.Logger().Error("Failed to update bio", "error", err)
+		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to update profile"})
+	}
+
+	return c.JSON(http.StatusOK, map[string]string{"message": "Profile updated successfully"})
+}
+
 // GET /api/v1/profile/:username
 func (h *ProfileHandler) GetProfile(c *echo.Context) error {
 	ctx := c.Request().Context()

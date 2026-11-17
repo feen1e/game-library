@@ -47,6 +47,35 @@ func (q *Queries) CreateAccount(ctx context.Context, arg CreateAccountParams) (C
 	return i, err
 }
 
+const deleteProviderAccount = `-- name: DeleteProviderAccount :execrows
+DELETE FROM accounts AS target
+WHERE target.user_id = $1
+  AND target.provider = $2
+  AND (
+    EXISTS (
+        SELECT 1 FROM users u
+        WHERE u.id = $1 AND u.password_hash IS NOT NULL AND u.password_hash != ''
+    )
+    OR EXISTS (
+        SELECT 1 FROM accounts other
+        WHERE other.user_id = $1 AND other.provider != $2
+    )
+  )
+`
+
+type DeleteProviderAccountParams struct {
+	UserID   pgtype.UUID  `json:"user_id"`
+	Provider AuthProvider `json:"provider"`
+}
+
+func (q *Queries) DeleteProviderAccount(ctx context.Context, arg DeleteProviderAccountParams) (int64, error) {
+	result, err := q.db.Exec(ctx, deleteProviderAccount, arg.UserID, arg.Provider)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
 const getAccountByProviderUserID = `-- name: GetAccountByProviderUserID :one
 SELECT
     id,
