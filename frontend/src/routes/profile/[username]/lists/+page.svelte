@@ -4,4 +4,4 @@
 	let { data }: PageProps = $props();
 </script>
 
-<ListsView username={data.username} lists={data.lists} isOwnProfile />
+<ListsView username={data.username} lists={data.lists} isOwnProfile={data.isOwnProfile} />

@@ -12,5 +12,5 @@
 	recentLibrary={data.recentLibrary}
 	recentLists={data.recentLists}
 	recentReviews={data.recentReviews}
-	isOwnProfile
+	isOwnProfile={data.isOwnProfile}
 />

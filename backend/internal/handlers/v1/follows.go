@@ -110,9 +110,12 @@ func (h *FollowsHandler) GetMyFollowStats(c *echo.Context) error {
 // GET /api/v1/profile/:username/follow-stats
 func (h *FollowsHandler) GetFollowStats(c *echo.Context) error {
 	ctx := c.Request().Context()
-	viewerIDString := c.Get("user_id").(string)
+	// the endpoint is available to guests, so the viewer may be missing
+	viewerIDString, _ := c.Get("user_id").(string)
 	var viewerUUID pgtype.UUID
-	_ = viewerUUID.Scan(viewerIDString)
+	if viewerIDString != "" {
+		_ = viewerUUID.Scan(viewerIDString)
+	}
 
 	targetUsername := c.Param("username")
 	targetUser, err := h.DB.GetUserByUsername(ctx, targetUsername)
@@ -130,7 +133,7 @@ func (h *FollowsHandler) GetFollowStats(c *echo.Context) error {
 	}
 
 	var isFollowing bool
-	if viewerUUID != targetUser.ID {
+	if viewerUUID.Valid && viewerUUID != targetUser.ID {
 		isFollowing, err = h.DB.IsFollowing(ctx, database.IsFollowingParams{
 			FollowerID:  viewerUUID,
 			FollowingID: targetUser.ID,
