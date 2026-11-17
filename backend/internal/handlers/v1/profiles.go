@@ -85,14 +85,19 @@ func (h *ProfileHandler) GetProfile(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// GET /api/v1/me/library
+// GET /api/v1/me/library?page=1&limit=48&status=playing&q=zelda&sort=title
 func (h *ProfileHandler) GetMyLibrary(c *echo.Context) error {
 	ctx := c.Request().Context()
 	userIDString := c.Get("user_id").(string)
 	var userUUID pgtype.UUID
 	_ = userUUID.Scan(userIDString)
 
-	result, err := h.fetchLibrary(ctx, userUUID)
+	query, err := parseLibraryQuery(c)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
+
+	result, err := h.fetchLibrary(ctx, userUUID, query)
 	if err != nil {
 		c.Logger().Error("failed to fetch user library", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to load library"})
@@ -101,7 +106,7 @@ func (h *ProfileHandler) GetMyLibrary(c *echo.Context) error {
 	return c.JSON(http.StatusOK, result)
 }
 
-// GET /api/v1/profile/:username/library
+// GET /api/v1/profile/:username/library?page=1&limit=48&status=playing&q=zelda&sort=title
 func (h *ProfileHandler) GetLibrary(c *echo.Context) error {
 	ctx := c.Request().Context()
 	username := c.Param("username")
@@ -113,7 +118,12 @@ func (h *ProfileHandler) GetLibrary(c *echo.Context) error {
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to find user"})
 	}
 
-	result, err := h.fetchLibrary(ctx, user.ID)
+	query, err := parseLibraryQuery(c)
+	if err != nil {
+		return c.JSON(http.StatusBadRequest, map[string]string{"error": err.Error()})
+	}
+
+	result, err := h.fetchLibrary(ctx, user.ID, query)
 	if err != nil {
 		c.Logger().Error("failed to fetch user library", "error", err)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "failed to load library"})
@@ -350,43 +360,161 @@ func (h *ProfileHandler) fetchUserStats(ctx context.Context, userUUID pgtype.UUI
 	return response, nil
 }
 
-func (h *ProfileHandler) fetchLibrary(ctx context.Context, userUUID pgtype.UUID) ([]models.LibraryGameResult, error) {
-	rows, err := h.DB.GetUserLibrary(ctx, userUUID)
+const (
+	defaultLibraryPageSize int64 = 48
+	maxLibrarySearchLength int   = 100
+)
+
+var librarySortOptions = map[string]bool{"updated": true, "title": true, "playtime": true, "rating": true}
+
+var libraryStatuses = map[string]database.LogStatus{
+	string(database.LogStatusBacklog):   database.LogStatusBacklog,
+	string(database.LogStatusPlaying):   database.LogStatusPlaying,
+	string(database.LogStatusPlayed):    database.LogStatusPlayed,
+	string(database.LogStatusCompleted): database.LogStatusCompleted,
+	string(database.LogStatusRetired):   database.LogStatusRetired,
+	string(database.LogStatusShelved):   database.LogStatusShelved,
+	string(database.LogStatusDropped):   database.LogStatusDropped,
+	string(database.LogStatusWishlist):  database.LogStatusWishlist,
+}
+
+type libraryQuery struct {
+	limit  int32
+	offset int32
+	status database.NullLogStatus
+	search pgtype.Text
+	sort   string
+}
+
+// escapeLike escapes the wildcard characters of a LIKE pattern
+func escapeLike(value string) string {
+	return strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(value)
+}
+
+func parseLibraryQuery(c *echo.Context) (libraryQuery, error) {
+	query := libraryQuery{sort: "updated"}
+
+	limit, offset, err := parsePaginationWithDefault(c, defaultLibraryPageSize)
 	if err != nil {
-		return []models.LibraryGameResult{}, err
+		return query, err
+	}
+	query.limit, query.offset = limit, offset
+
+	if rawStatus := strings.TrimSpace(c.QueryParam("status")); rawStatus != "" && rawStatus != "all" {
+		status, ok := libraryStatuses[rawStatus]
+		if !ok {
+			return query, errors.New("invalid status")
+		}
+		query.status = database.NullLogStatus{LogStatus: status, Valid: true}
 	}
 
-	library := make([]models.LibraryGameResult, 0, len(rows))
+	if search := strings.TrimSpace(c.QueryParam("q")); search != "" {
+		if len([]rune(search)) > maxLibrarySearchLength {
+			return query, fmt.Errorf("search query can be at most %d characters long", maxLibrarySearchLength)
+		}
+		query.search = pgtype.Text{String: escapeLike(search), Valid: true}
+	}
+
+	if rawSort := strings.TrimSpace(c.QueryParam("sort")); rawSort != "" {
+		if !librarySortOptions[rawSort] {
+			return query, errors.New("sort must be one of: updated, title, playtime, rating")
+		}
+		query.sort = rawSort
+	}
+
+	return query, nil
+}
+
+func (h *ProfileHandler) fetchLibrary(ctx context.Context, userUUID pgtype.UUID, query libraryQuery) (models.LibraryPageResult, error) {
+	countRows, err := h.DB.GetUserLibraryCounts(ctx, database.GetUserLibraryCountsParams{
+		UserID: userUUID,
+		Search: query.search,
+	})
+	if err != nil {
+		return models.LibraryPageResult{}, err
+	}
+
+	counts := map[string]int32{"all": 0}
+	for status := range libraryStatuses {
+		counts[status] = 0
+	}
+	for _, row := range countRows {
+		counts[string(row.Status)] = row.GameCount
+		counts["all"] += row.GameCount
+	}
+
+	total := counts["all"]
+	if query.status.Valid {
+		total = counts[string(query.status.LogStatus)]
+	}
+
+	result := models.LibraryPageResult{
+		Games:  []models.LibraryGameResult{},
+		Total:  total,
+		Counts: counts,
+	}
+	if query.offset >= total {
+		return result, nil
+	}
+
+	rows, err := h.DB.GetUserLibraryPage(ctx, database.GetUserLibraryPageParams{
+		UserID:     userUUID,
+		Status:     query.status,
+		Search:     query.search,
+		Sort:       query.sort,
+		PageLimit:  query.limit,
+		PageOffset: query.offset,
+	})
+	if err != nil {
+		return models.LibraryPageResult{}, err
+	}
+
+	result.Games = make([]models.LibraryGameResult, 0, len(rows))
 	for _, row := range rows {
-		var coverURL string
-		if row.CoverID.Valid {
-			coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", row.CoverID.String)
-		}
-
-		var rating *int16
-		if row.Rating.Valid {
-			rating = &row.Rating.Int16
-		}
-
-		var playtime float64
-		if row.Playtime.Valid {
-			if f8, err := row.Playtime.Float64Value(); err == nil {
-				playtime = f8.Float64
-			}
-		}
-
-		library = append(library, models.LibraryGameResult{
-			GameID:    row.ID,
-			Title:     row.Title,
-			CoverURL:  coverURL,
-			Status:    string(row.Status),
-			Rating:    rating,
-			Playtime:  playtime,
-			UpdatedAt: row.UpdatedAt.Time,
-		})
+		result.Games = append(result.Games, toLibraryGameResult(
+			row.ID, row.Title, row.CoverID, row.Status, row.Rating, row.Playtime, row.UpdatedAt,
+		))
 	}
 
-	return library, nil
+	return result, nil
+}
+
+func toLibraryGameResult(
+	gameID int64,
+	title string,
+	coverID pgtype.Text,
+	status database.LogStatus,
+	rating pgtype.Int2,
+	playtime pgtype.Numeric,
+	updatedAt pgtype.Timestamptz,
+) models.LibraryGameResult {
+	var coverURL string
+	if coverID.Valid {
+		coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", coverID.String)
+	}
+
+	var ratingValue *int16
+	if rating.Valid {
+		r := rating.Int16
+		ratingValue = &r
+	}
+
+	var hours float64
+	if playtime.Valid {
+		if f8, err := playtime.Float64Value(); err == nil {
+			hours = f8.Float64
+		}
+	}
+
+	return models.LibraryGameResult{
+		GameID:    gameID,
+		Title:     title,
+		CoverURL:  coverURL,
+		Status:    string(status),
+		Rating:    ratingValue,
+		Playtime:  hours,
+		UpdatedAt: updatedAt.Time,
+	}
 }
 
 func (h *ProfileHandler) fetchRecentLibrary(ctx context.Context, userUUID pgtype.UUID) ([]models.LibraryGameResult, error) {
@@ -397,32 +525,9 @@ func (h *ProfileHandler) fetchRecentLibrary(ctx context.Context, userUUID pgtype
 
 	library := make([]models.LibraryGameResult, 0, len(rows))
 	for _, row := range rows {
-		var coverURL string
-		if row.CoverID.Valid {
-			coverURL = fmt.Sprintf("https://images.igdb.com/igdb/image/upload/t_cover_big/%s.jpg", row.CoverID.String)
-		}
-
-		var rating *int16
-		if row.Rating.Valid {
-			rating = &row.Rating.Int16
-		}
-
-		var playtime float64
-		if row.Playtime.Valid {
-			if f8, err := row.Playtime.Float64Value(); err == nil {
-				playtime = f8.Float64
-			}
-		}
-
-		library = append(library, models.LibraryGameResult{
-			GameID:    row.ID,
-			Title:     row.Title,
-			CoverURL:  coverURL,
-			Status:    string(row.Status),
-			Rating:    rating,
-			Playtime:  playtime,
-			UpdatedAt: row.UpdatedAt.Time,
-		})
+		library = append(library, toLibraryGameResult(
+			row.ID, row.Title, row.CoverID, row.Status, row.Rating, row.Playtime, row.UpdatedAt,
+		))
 	}
 
 	return library, nil
@@ -486,7 +591,12 @@ func (h *ProfileHandler) fetchUserReviews(ctx context.Context, userUUID pgtype.U
 }
 
 func parsePagination(c *echo.Context) (int32, int32, error) {
-	var limit int64 = 20
+	return parsePaginationWithDefault(c, 20)
+}
+
+// parsePaginationWithDefault reads the page and limit query parameters and returns the limit and offset
+func parsePaginationWithDefault(c *echo.Context, defaultLimit int64) (int32, int32, error) {
+	limit := defaultLimit
 	if rawLimit := strings.TrimSpace(c.QueryParam("limit")); rawLimit != "" {
 		parsed, err := strconv.ParseInt(rawLimit, 10, 32)
 		if err != nil || parsed <= 0 {

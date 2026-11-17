@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/feen1e/game-library/backend/internal/database"
@@ -170,10 +171,12 @@ func TestProfileHandler_GetMyLibrary(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
 
-		var library []models.LibraryGameResult
+		var library models.LibraryPageResult
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &library))
-		assert.Len(t, library, 2)
-		for _, item := range library {
+		assert.Len(t, library.Games, 2)
+		assert.Equal(t, int32(2), library.Total)
+		assert.Equal(t, int32(2), library.Counts["played"])
+		for _, item := range library.Games {
 			if item.GameID == 101 {
 				assert.Equal(t, "Test Game 1", item.Title)
 				assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_cover_big/co_test1.jpg", item.CoverURL)
@@ -196,9 +199,9 @@ func TestProfileHandler_GetLibrary(t *testing.T) {
 		env.Echo.ServeHTTP(rec, req)
 		assert.Equal(t, http.StatusOK, rec.Code)
 
-		var library []models.LibraryGameResult
+		var library models.LibraryPageResult
 		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &library))
-		assert.Len(t, library, 2)
+		assert.Len(t, library.Games, 2)
 	})
 
 	t.Run("GetLibrary returns 404 for username that doesn't exist", func(t *testing.T) {
@@ -206,6 +209,117 @@ func TestProfileHandler_GetLibrary(t *testing.T) {
 		rec := httptest.NewRecorder()
 		env.Echo.ServeHTTP(rec, req)
 		assert.Equal(t, http.StatusNotFound, rec.Code)
+	})
+}
+
+func TestProfileHandler_GetLibrary_FiltersAndPagination(t *testing.T) {
+	env := setupProfileTestEnv(t)
+	ctx := context.Background()
+	_, userUUID, username := seedProfileTestData(t, env.DB)
+
+	extraGames := []struct {
+		id     int64
+		title  string
+		status database.LogStatus
+	}{
+		{103, "Another Adventure", database.LogStatusBacklog},
+		{104, "100% Orange Juice", database.LogStatusBacklog},
+		{105, "Zeta_Quest", database.LogStatusWishlist},
+	}
+	for _, game := range extraGames {
+		require.NoError(t, env.DB.UpsertGame(ctx, database.UpsertGameParams{ID: game.id, Title: game.title}))
+		_, err := env.DB.UpsertUserLog(ctx, database.UpsertUserLogParams{
+			UserID: userUUID,
+			GameID: game.id,
+			Status: game.status,
+		})
+		require.NoError(t, err)
+	}
+
+	getLibrary := func(t *testing.T, query string) (int, models.LibraryPageResult) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/profile/"+username+"/library?"+query, nil)
+		rec := httptest.NewRecorder()
+		env.Echo.ServeHTTP(rec, req)
+		var result models.LibraryPageResult
+		if rec.Code == http.StatusOK {
+			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &result))
+		}
+		return rec.Code, result
+	}
+
+	titles := func(result models.LibraryPageResult) []string {
+		out := make([]string, 0, len(result.Games))
+		for _, game := range result.Games {
+			out = append(out, game.Title)
+		}
+		return out
+	}
+
+	t.Run("Returns counts for every status", func(t *testing.T) {
+		code, result := getLibrary(t, "")
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, int32(5), result.Total)
+		assert.Equal(t, int32(5), result.Counts["all"])
+		assert.Equal(t, int32(2), result.Counts["played"])
+		assert.Equal(t, int32(2), result.Counts["backlog"])
+		assert.Equal(t, int32(1), result.Counts["wishlist"])
+		assert.Equal(t, int32(0), result.Counts["dropped"])
+	})
+
+	t.Run("Filters by status", func(t *testing.T) {
+		code, result := getLibrary(t, "status=backlog&sort=title")
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, int32(2), result.Total)
+		assert.Equal(t, []string{"100% Orange Juice", "Another Adventure"}, titles(result))
+	})
+
+	t.Run("Searches titles case-insensitively in the whole library", func(t *testing.T) {
+		code, result := getLibrary(t, "q=test+GAME&limit=1")
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, int32(2), result.Total)
+		assert.Len(t, result.Games, 1)
+		assert.Equal(t, int32(2), result.Counts["all"])
+		assert.Equal(t, int32(0), result.Counts["backlog"])
+	})
+
+	t.Run("Treats LIKE wildcards in the search literally", func(t *testing.T) {
+		_, percent := getLibrary(t, "q=%25")
+		assert.Equal(t, []string{"100% Orange Juice"}, titles(percent))
+
+		_, underscore := getLibrary(t, "q=_")
+		assert.Equal(t, []string{"Zeta_Quest"}, titles(underscore))
+	})
+
+	t.Run("Sorts by playtime", func(t *testing.T) {
+		code, result := getLibrary(t, "status=played&sort=playtime")
+		require.Equal(t, http.StatusOK, code)
+		assert.Equal(t, []string{"Test Game 2", "Test Game 1"}, titles(result))
+	})
+
+	t.Run("Paginates without duplicates", func(t *testing.T) {
+		seen := map[string]bool{}
+		for page := 1; page <= 3; page++ {
+			code, result := getLibrary(t, fmt.Sprintf("sort=title&limit=2&page=%d", page))
+			require.Equal(t, http.StatusOK, code)
+			for _, title := range titles(result) {
+				assert.False(t, seen[title], "duplicate %s", title)
+				seen[title] = true
+			}
+		}
+		assert.Len(t, seen, 5)
+
+		code, result := getLibrary(t, "limit=2&page=4")
+		require.Equal(t, http.StatusOK, code)
+		assert.Empty(t, result.Games)
+		assert.Equal(t, int32(5), result.Total)
+	})
+
+	t.Run("Rejects invalid parameters", func(t *testing.T) {
+		for _, query := range []string{"status=unknown", "sort=random", "page=0", "limit=-1", "q=" + strings.Repeat("a", 101)} {
+			code, _ := getLibrary(t, query)
+			assert.Equal(t, http.StatusBadRequest, code, query)
+		}
 	})
 }
 
