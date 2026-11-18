@@ -9,6 +9,7 @@
 	username={data.username}
 	stats={data.stats}
 	followStats={data.followStats}
+	favorites={data.favorites}
 	recentLibrary={data.recentLibrary}
 	recentLists={data.recentLists}
 	recentReviews={data.recentReviews}
