@@ -117,14 +117,15 @@ CREATE TABLE followers (
     CONSTRAINT check_cannot_follow_self CHECK (follower_id <> following_id)
 );
 
--- indexes -- wip
+-- indexes
 
 CREATE UNIQUE INDEX unique_username_lower ON users (LOWER(username));
-CREATE INDEX index_logs_user ON user_logs(user_id);
 CREATE INDEX index_logs_game ON user_logs(game_id);
 CREATE INDEX index_accounts_user ON accounts(user_id);
 CREATE INDEX index_lists_user ON lists(user_id);
 CREATE INDEX index_game_titles ON games(title);
+CREATE INDEX index_review_kudos_review ON review_kudos (review_user_id, review_game_id);
+CREATE INDEX index_followers_following ON followers (following_id);
 
 ---- create above / drop below ----
 

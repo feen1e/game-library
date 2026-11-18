@@ -2,6 +2,7 @@
 export type LogStatus =
 	'backlog' | 'playing' | 'played' | 'completed' | 'retired' | 'shelved' | 'dropped' | 'wishlist';
 export type AuthProvider = 'steam' | 'google';
+export type LibrarySort = 'updated' | 'playtime' | 'rating' | 'title';
 export type ReviewSortMode = 'kudos' | 'time';
 export type ProfileHref = '/me';
 export type LibraryHref = '/me/library';
@@ -22,6 +23,34 @@ export interface ApiMessageResponse {
 
 export interface ApiErrorResponse {
 	error: string;
+}
+
+// steam import
+export type ImportState = 'queued' | 'running' | 'completed' | 'failed';
+export type ImportReason =
+	'private_profile' | 'empty_or_private' | 'steam_unavailable' | 'internal_error';
+
+export interface ImportStatus {
+	state: ImportState;
+	reason?: ImportReason;
+	imported: number;
+	skipped: number;
+	updated_at: string;
+}
+
+export interface ImportStatusResponse {
+	library: ImportStatus | null;
+	wishlist: ImportStatus | null;
+}
+
+// account and profile requests
+export interface UpdateProfileRequest {
+	bio: string;
+}
+
+export interface DeleteAccountRequest {
+	password?: string;
+	confirm_username: string;
 }
 
 // auth requests
@@ -162,6 +191,7 @@ export interface GameDetails {
 	genres?: string[];
 	platforms?: string[];
 	developers?: string[];
+	publishers?: string[];
 	screenshots?: string[];
 }
 
@@ -259,3 +289,28 @@ export interface PopularReviewResult {
 	has_kudos: boolean;
 	updated_at: string;
 }
+
+export interface LibraryQuery {
+	page?: number;
+	limit?: number;
+	status?: LogStatus | 'all';
+	q?: string;
+	sort?: LibrarySort;
+}
+
+export interface LibraryPageResult {
+	games: LibraryGameResult[];
+	// number of games matching the status and search filters
+	total: number;
+	// number of games per status (and "all") matching the search filter
+	counts: Record<LogStatus | 'all', number>;
+}
+
+export interface FavoriteGame {
+	game_id: number;
+	title: string;
+	cover_url: string;
+	position: number;
+}
+
+export const MAX_FAVORITE_GAMES = 5;

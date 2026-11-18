@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
 	import FeedList from '#lib/components/FeedList.svelte';
 	import GameCoverCard from '#lib/components/GameCoverCard.svelte';
@@ -87,9 +88,10 @@
 						<h2 class="text-xl font-bold text-black">From people you follow</h2>
 						<a
 							href={resolve('/feed')}
-							class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+							class="inline-flex items-center gap-1 text-sm font-medium text-black underline transition-colors hover:text-blue-500"
 						>
-							Full feed →
+							Full feed
+							<Icon name="arrow-right" />
 						</a>
 					</div>
 

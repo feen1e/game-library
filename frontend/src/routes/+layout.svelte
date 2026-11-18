@@ -226,20 +226,30 @@
 	<main class="mx-auto w-full max-w-7xl flex-1 px-4 py-8 sm:px-6 lg:px-8">
 		{@render children()}
 	</main>
+
+	<!-- Attribution required by the terms of the data providers -->
+	<footer class="border-t border-black bg-white">
+		<div
+			class="mx-auto flex max-w-7xl flex-col gap-2 px-4 py-6 text-xs text-gray-500 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-8"
+		>
+			<p>
+				Game data provided by
+				<a
+					href="https://www.igdb.com"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="font-medium text-black underline transition-colors hover:text-blue-500">IGDB</a
+				>. Steam data provided by
+				<a
+					href="https://steamcommunity.com"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="font-medium text-black underline transition-colors hover:text-blue-500">Steam</a
+				>.
+			</p>
+			<p>
+				Not affiliated with Valve Corporation or IGDB. Steam is a trademark of Valve Corporation.
+			</p>
+		</div>
+	</footer>
 </div>
-
-<!-- <script lang="ts">
-	import './layout.css';
-	import DemoLinks from './demo/DemoLinks.svelte';
-	import favicon from '#lib/assets/favicon.svg';
-	import type { LayoutProps } from './$types';
-
-	let { children }: LayoutProps = $props();
-</script>
-
-<svelte:head>
-	<link rel="icon" href={favicon} />
-</svelte:head>
-
-{@render children()}
-<DemoLinks /> -->

@@ -1,37 +1,123 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { resolve } from '$app/paths';
-	import type { LibraryGameResult, LogStatus, ProfileHref } from '#lib/types.ts';
+	import { untrack } from 'svelte';
+	import { ApiError } from '#lib/api.ts';
+	import type {
+		LibraryGameResult,
+		LibraryPageResult,
+		LibraryQuery,
+		LibrarySort,
+		LogStatus,
+		ProfileHref
+	} from '#lib/types.ts';
 
 	let {
 		username,
-		library,
+		initialPage,
+		loadPage,
 		isOwnProfile = false,
 		profileHref
 	}: {
 		username: string;
-		library: LibraryGameResult[];
+		initialPage: LibraryPageResult;
+		loadPage: (query: LibraryQuery) => Promise<LibraryPageResult>;
 		isOwnProfile?: boolean;
 		profileHref?: ProfileHref;
 	} = $props();
 
 	type FilterTab = 'all' | LogStatus;
-	type SortOption = 'updated' | 'playtime' | 'rating' | 'title';
+
+	const PAGE_SIZE = 48;
+	const SEARCH_DEBOUNCE_MS = 300;
 
 	let activeTab = $state<FilterTab>('all');
 	let searchQuery = $state('');
-	let sortBy = $state<SortOption>('updated');
+	let sortBy = $state<LibrarySort>('updated');
 
-	// const tabs: { id: FilterTab; label: string }[] = [
-	// 	{ id: 'all', label: 'All games' },
-	// 	{ id: 'playing', label: 'Playing' },
-	// 	{ id: 'played', label: 'Played' },
-	// 	{ id: 'completed', label: 'Completed' },
-	// 	{ id: 'backlog', label: 'Backlog' },
-	// 	{ id: 'wishlist', label: 'Wishlist' },
-	// 	{ id: 'shelved', label: 'Shelved' },
-	// 	{ id: 'retired', label: 'Retired' },
-	// 	{ id: 'dropped', label: 'Dropped' }
-	// ];
+	let games = $state<LibraryGameResult[]>(untrack(() => initialPage.games));
+	let total = $state(untrack(() => initialPage.total));
+	let tabCounts = $state<LibraryPageResult['counts']>(untrack(() => initialPage.counts));
+	let currentPage = $state(1);
+	let isLoading = $state(false);
+	let loadError = $state('');
+
+	// responses of outdated requests (filters changed in the meantime) are ignored
+	let requestId = 0;
+	let searchTimer: ReturnType<typeof setTimeout> | undefined;
+
+	let libraryIsEmpty = $derived(initialPage.counts.all === 0);
+	let hasMore = $derived(games.length < total);
+
+	// reset the view when the route provides a new first page (e.g. navigating to another profile)
+	let shownInitialPage = untrack(() => initialPage);
+	$effect(() => {
+		const page = initialPage;
+		if (page === shownInitialPage) return;
+		shownInitialPage = page;
+		untrack(() => {
+			requestId++;
+			games = page.games;
+			total = page.total;
+			tabCounts = page.counts;
+			currentPage = 1;
+			activeTab = 'all';
+			searchQuery = '';
+			sortBy = 'updated';
+			isLoading = false;
+			loadError = '';
+		});
+	});
+
+	async function fetchPage(page: number, append: boolean) {
+		const id = ++requestId;
+		isLoading = true;
+		loadError = '';
+
+		try {
+			const result = await loadPage({
+				page,
+				limit: PAGE_SIZE,
+				status: activeTab,
+				q: searchQuery,
+				sort: sortBy
+			});
+			if (id !== requestId) return;
+
+			games = append ? [...games, ...result.games] : result.games;
+			total = result.total;
+			tabCounts = result.counts;
+			currentPage = page;
+		} catch (err) {
+			if (id !== requestId) return;
+			loadError = err instanceof ApiError ? err.message : 'Failed to load the library.';
+		} finally {
+			if (id === requestId) isLoading = false;
+		}
+	}
+
+	function reload() {
+		clearTimeout(searchTimer);
+		void fetchPage(1, false);
+	}
+
+	function loadMore() {
+		if (isLoading || !hasMore) return;
+		void fetchPage(currentPage + 1, true);
+	}
+
+	function selectTab(tab: FilterTab) {
+		if (tab === activeTab) return;
+		activeTab = tab;
+		reload();
+	}
+
+	function onSearchInput() {
+		clearTimeout(searchTimer);
+		searchTimer = setTimeout(reload, SEARCH_DEBOUNCE_MS);
+	}
+
+	$effect(() => () => clearTimeout(searchTimer));
 
 	const tabRows: { id: FilterTab; label: string }[][] = [
 		[
@@ -59,52 +145,6 @@
 		dropped: 'border-red-800 bg-red-200 text-red-800',
 		wishlist: 'border-sky-900 bg-sky-200 text-sky-950'
 	};
-
-	// Counts per status based on library response
-	let tabCounts = $derived.by(() => {
-		const counts: Record<FilterTab, number> = {
-			all: library.length,
-			playing: 0,
-			played: 0,
-			completed: 0,
-			backlog: 0,
-			wishlist: 0,
-			shelved: 0,
-			retired: 0,
-			dropped: 0
-		};
-		for (const game of library) {
-			if (counts[game.status] !== undefined) {
-				counts[game.status]++;
-			}
-		}
-		return counts;
-	});
-
-	// Filter and sort the library
-	let filteredLibrary = $derived.by(() => {
-		const q = searchQuery.trim().toLowerCase();
-
-		return library
-			.filter((game) => {
-				const matchesTab = activeTab === 'all' || game.status === activeTab;
-				const matchesSearch = !q || game.title.toLowerCase().includes(q);
-				return matchesTab && matchesSearch;
-			})
-			.toSorted((a, b) => {
-				switch (sortBy) {
-					case 'playtime':
-						return b.playtime - a.playtime;
-					case 'rating':
-						return (b.rating ?? -1) - (a.rating ?? -1);
-					case 'title':
-						return a.title.localeCompare(b.title);
-					case 'updated':
-					default:
-						return new Date(b.updated_at).getTime() - new Date(a.updated_at).getTime();
-				}
-			});
-	});
 </script>
 
 <div class="space-y-8">
@@ -112,9 +152,10 @@
 	<div>
 		<a
 			href={profileHref ? resolve(profileHref) : resolve('/profile/[username]', { username })}
-			class="text-sm text-gray-500 transition-colors hover:text-blue-500"
+			class="inline-flex items-center gap-1 text-sm text-gray-500 transition-colors hover:text-blue-500"
 		>
-			← Back to profile
+			<Icon name="arrow-left" />
+			Back to profile
 		</a>
 		<h1 class="mt-1 text-2xl font-bold text-black">
 			{isOwnProfile ? 'Your library' : `${username}’s library`}
@@ -132,7 +173,7 @@
 					{#each row as tab (tab.id)}
 						<button
 							type="button"
-							onclick={() => (activeTab = tab.id)}
+							onclick={() => selectTab(tab.id)}
 							class="flex cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg px-2 py-2 text-xs font-medium transition-colors sm:flex-row sm:gap-2 sm:px-3.5 sm:text-sm sm:whitespace-nowrap {activeTab ===
 							tab.id
 								? 'bg-black text-white'
@@ -159,12 +200,14 @@
 			<input
 				type="search"
 				bind:value={searchQuery}
-				placeholder="Filter by title..."
+				oninput={onSearchInput}
+				placeholder="Search by title..."
 				class="rounded-lg border-black bg-gray-100 text-sm text-black placeholder-gray-500 focus:border-blue-500 focus:bg-white focus:ring-blue-500"
 			/>
 
 			<select
 				bind:value={sortBy}
+				onchange={reload}
 				aria-label="Sort games by"
 				class="rounded-lg border-black bg-gray-100 text-sm text-black focus:border-blue-500 focus:bg-white focus:ring-blue-500"
 			>
@@ -176,11 +219,22 @@
 		</div>
 	</div>
 
+	{#if loadError}
+		<div
+			role="alert"
+			class="rounded-lg border border-red-800 bg-red-200 px-4 py-3 text-sm text-red-800"
+		>
+			{loadError}
+		</div>
+	{/if}
+
 	<!-- Game grid -->
-	{#if filteredLibrary.length === 0}
+	{#if games.length === 0}
 		<div class="rounded-2xl border border-black bg-white p-12 text-center shadow-lg">
-			<p class="font-medium text-black">No games match the current filter.</p>
-			{#if isOwnProfile && library.length === 0}
+			<p class="font-medium text-black">
+				{isLoading ? 'Loading games...' : 'No games match the current filter.'}
+			</p>
+			{#if isOwnProfile && libraryIsEmpty}
 				<p class="mt-1 mb-5 text-sm text-gray-500">
 					Import your Steam library or browse games to start building your collection.
 				</p>
@@ -194,7 +248,7 @@
 		</div>
 	{:else}
 		<div class="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
-			{#each filteredLibrary as game (game.game_id)}
+			{#each games as game (game.game_id)}
 				<a
 					href={resolve('/games/[id]', { id: String(game.game_id) })}
 					class="group flex flex-col overflow-hidden rounded-xl border border-black bg-white shadow-lg transition-colors hover:border-blue-500"
@@ -250,6 +304,20 @@
 					</div>
 				</a>
 			{/each}
+		</div>
+
+		<div class="flex flex-col items-center gap-3">
+			<p class="text-sm text-gray-500">Showing {games.length} of {total} games</p>
+			{#if hasMore}
+				<button
+					type="button"
+					onclick={loadMore}
+					disabled={isLoading}
+					class="cursor-pointer rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+				>
+					{isLoading ? 'Loading...' : 'Load more'}
+				</button>
+			{/if}
 		</div>
 	{/if}
 </div>

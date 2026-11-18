@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
 import { createApiClient, ApiError } from '#lib/api.ts';
 import type { PageLoad } from './$types';
-import type { UserGameLog } from '#lib/types.ts';
+import type { FavoriteGame, UserGameLog } from '#lib/types.ts';
 
 export const load: PageLoad = async ({ params, parent, fetch, depends }) => {
 	const gameId = Number(params.id);
@@ -24,14 +24,17 @@ export const load: PageLoad = async ({ params, parent, fetch, depends }) => {
 				})
 			: Promise.resolve(null);
 
-		const [game, ratings, initialReviews, myLog] = await Promise.all([
+		const myFavoritesPromise: Promise<FavoriteGame[]> = user
+			? client.profile.getMyFavorites().catch(() => [])
+			: Promise.resolve([]);
+
+		const [game, ratings, initialReviews, myLog, myFavorites] = await Promise.all([
 			client.games.getById(gameId),
 			client.reviews.getRatings(gameId),
 			client.reviews.getForGame(gameId, { sort: 'kudos', page: 1, limit: 20 }),
-			myLogPromise
+			myLogPromise,
+			myFavoritesPromise
 		]);
-
-		// console.log(initialReviews);
 
 		return {
 			gameId,
@@ -39,7 +42,8 @@ export const load: PageLoad = async ({ params, parent, fetch, depends }) => {
 			game,
 			ratings,
 			initialReviews,
-			myLog
+			myLog,
+			myFavorites
 		};
 	} catch (err) {
 		if (err instanceof ApiError && err.status === 404) {

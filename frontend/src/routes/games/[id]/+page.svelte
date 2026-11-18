@@ -1,7 +1,9 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
 	import { invalidate } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.ts';
+	import { MAX_FAVORITE_GAMES } from '#lib/types.ts';
 	import type { LogStatus, ReviewSortMode, SingleReview } from '#lib/types.ts';
 	import type { PageProps } from './$types';
 	import { untrack } from 'svelte';
@@ -180,6 +182,42 @@
 			pendingKudos[reviewItem.user_id] = false;
 		}
 	}
+
+	// Favorite games (only games from the library can be favorites, they always exist in the catalog)
+	let favoriteIds = $state<number[]>(untrack(() => data.myFavorites.map((game) => game.game_id)));
+	let isSavingFavorite = $state(false);
+	let favoriteError = $state('');
+	let isFavorite = $derived(favoriteIds.includes(data.gameId));
+
+	$effect(() => {
+		favoriteIds = data.myFavorites.map((game) => game.game_id);
+		favoriteError = '';
+	});
+
+	async function toggleFavorite() {
+		if (isSavingFavorite) return;
+		const previous = favoriteIds;
+		const next = isFavorite
+			? favoriteIds.filter((id) => id !== data.gameId)
+			: [...favoriteIds, data.gameId];
+
+		isSavingFavorite = true;
+		favoriteError = '';
+		favoriteIds = next;
+		try {
+			await api.profile.setMyFavorites(next);
+		} catch (err) {
+			favoriteIds = previous;
+			favoriteError = err instanceof ApiError ? err.message : 'Failed to update favorite games.';
+		} finally {
+			isSavingFavorite = false;
+		}
+	}
+
+	// publishers that are not also developers, so self-published games do not repeat the name
+	let publisherOnly = $derived(
+		(data.game.publishers ?? []).filter((name) => !(data.game.developers ?? []).includes(name))
+	);
 </script>
 
 <svelte:head>
@@ -222,6 +260,11 @@
 					{#if data.game.developers?.length}
 						<p class="mt-1 text-sm font-medium text-gray-500">
 							{data.game.developers.join(', ')}
+						</p>
+					{/if}
+					{#if publisherOnly.length}
+						<p class="mt-0.5 text-xs text-gray-500">
+							Published by {publisherOnly.join(', ')}
 						</p>
 					{/if}
 				</div>
@@ -280,7 +323,29 @@
 					</div>
 				</div>
 				{#if data.user}
-					<AddToListButton gameId={data.gameId} />
+					<div class="flex flex-wrap items-center gap-2">
+						<AddToListButton gameId={data.gameId} />
+						{#if data.myLog}
+							<button
+								type="button"
+								onclick={toggleFavorite}
+								disabled={isSavingFavorite ||
+									(!isFavorite && favoriteIds.length >= MAX_FAVORITE_GAMES)}
+								title={!isFavorite && favoriteIds.length >= MAX_FAVORITE_GAMES
+									? `You already have ${MAX_FAVORITE_GAMES} favorite games. Remove one on your profile first.`
+									: undefined}
+								aria-pressed={isFavorite}
+								class="cursor-pointer rounded-lg border border-black px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 {isFavorite
+									? 'bg-white text-black hover:border-red-800 hover:text-red-800'
+									: 'bg-black text-white hover:border-blue-500 hover:bg-blue-500'}"
+							>
+								{isFavorite ? '★ Favorite' : '☆ Add to favorites'}
+							</button>
+						{/if}
+					</div>
+					{#if favoriteError}
+						<p role="alert" class="text-sm text-red-800">{favoriteError}</p>
+					{/if}
 				{/if}
 			</div>
 		</div>
@@ -683,9 +748,10 @@
 					type="button"
 					disabled={currentPage <= 1 || isLoadingReviews}
 					onclick={() => fetchFilteredReviews(sortMode, currentPage - 1, ratingFilter)}
-					class="cursor-pointer rounded-lg border border-black bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+					class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
 				>
-					← Previous
+					<Icon name="arrow-left" />
+					Previous
 				</button>
 
 				<span class="text-sm text-gray-500">Page {currentPage}</span>
@@ -694,9 +760,10 @@
 					type="button"
 					disabled={reviews.length < pageSize || isLoadingReviews}
 					onclick={() => fetchFilteredReviews(sortMode, currentPage + 1, ratingFilter)}
-					class="cursor-pointer rounded-lg border border-black bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+					class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-black bg-white px-4 py-2 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
 				>
-					Next →
+					Next
+					<Icon name="arrow-right" />
 				</button>
 			</div>
 		{/if}
@@ -738,17 +805,17 @@
 				type="button"
 				onclick={() => stepLightbox(-1)}
 				aria-label="Previous screenshot"
-				class="absolute left-4 cursor-pointer rounded-lg bg-white px-3 py-2 text-sm font-medium text-black transition-colors hover:bg-blue-500 hover:text-white"
+				class="absolute left-4 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white px-3 py-2 text-sm font-medium text-black transition-colors hover:bg-blue-500 hover:text-white"
 			>
-				←
+				<Icon name="chevron-left" class="size-5" />
 			</button>
 			<button
 				type="button"
 				onclick={() => stepLightbox(1)}
 				aria-label="Next screenshot"
-				class="absolute right-4 cursor-pointer rounded-lg bg-white px-3 py-2 text-sm font-medium text-black transition-colors hover:bg-blue-500 hover:text-white"
+				class="absolute right-4 inline-flex cursor-pointer items-center gap-1 rounded-lg bg-white px-3 py-2 text-sm font-medium text-black transition-colors hover:bg-blue-500 hover:text-white"
 			>
-				→
+				<Icon name="chevron-right" class="size-5" />
 			</button>
 		{/if}
 	</div>

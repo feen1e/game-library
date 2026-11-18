@@ -28,6 +28,14 @@ type LibraryGameResult struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// LibraryPageResult is one page of a user's library. Total is the number of games matching the status and search filters,
+// Counts holds the number of games per status matching only the search filter
+type LibraryPageResult struct {
+	Games  []LibraryGameResult `json:"games"`
+	Total  int32               `json:"total"`
+	Counts map[string]int32    `json:"counts"`
+}
+
 type UserListResult struct {
 	ID          string    `json:"id"`
 	Title       string    `json:"title"`

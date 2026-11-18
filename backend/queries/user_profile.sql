@@ -19,7 +19,7 @@ LEFT JOIN user_logs l ON u.id = l.user_id
 WHERE u.id = sqlc.arg(user_id)
 GROUP BY u.id;
 
--- name: GetUserLibrary :many
+-- name: GetUserLibraryPage :many
 SELECT
     g.id,
     g.title,
@@ -30,8 +30,26 @@ SELECT
     l.updated_at
 FROM user_logs l
 JOIN games g ON l.game_id = g.id
-WHERE l.user_id = sqlc.arg(user_id)
-ORDER BY l.updated_at DESC;
+WHERE l.user_id = @user_id
+  AND (sqlc.narg(status)::log_status IS NULL OR l.status = sqlc.narg(status)::log_status)
+  AND (sqlc.narg(search)::text IS NULL OR g.title ILIKE '%' || sqlc.narg(search)::text || '%')
+ORDER BY
+    CASE WHEN @sort::text = 'title' THEN LOWER(g.title) END ASC,
+    CASE WHEN @sort::text = 'playtime' THEN l.playtime END DESC NULLS LAST,
+    CASE WHEN @sort::text = 'rating' THEN l.rating END DESC NULLS LAST,
+    l.updated_at DESC,
+    g.id ASC
+LIMIT @page_limit OFFSET @page_offset;
+
+-- name: GetUserLibraryCounts :many
+SELECT
+    l.status,
+    COUNT(*)::int4 AS game_count
+FROM user_logs l
+JOIN games g ON l.game_id = g.id
+WHERE l.user_id = @user_id
+  AND (sqlc.narg(search)::text IS NULL OR g.title ILIKE '%' || sqlc.narg(search)::text || '%')
+GROUP BY l.status;
 
 -- name: GetUserRecentLibrary :many
 SELECT

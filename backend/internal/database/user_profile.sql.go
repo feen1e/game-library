@@ -11,7 +11,48 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 )
 
-const getUserLibrary = `-- name: GetUserLibrary :many
+const getUserLibraryCounts = `-- name: GetUserLibraryCounts :many
+SELECT
+    l.status,
+    COUNT(*)::int4 AS game_count
+FROM user_logs l
+JOIN games g ON l.game_id = g.id
+WHERE l.user_id = $1
+  AND ($2::text IS NULL OR g.title ILIKE '%' || $2::text || '%')
+GROUP BY l.status
+`
+
+type GetUserLibraryCountsParams struct {
+	UserID pgtype.UUID `json:"user_id"`
+	Search pgtype.Text `json:"search"`
+}
+
+type GetUserLibraryCountsRow struct {
+	Status    LogStatus `json:"status"`
+	GameCount int32     `json:"game_count"`
+}
+
+func (q *Queries) GetUserLibraryCounts(ctx context.Context, arg GetUserLibraryCountsParams) ([]GetUserLibraryCountsRow, error) {
+	rows, err := q.db.Query(ctx, getUserLibraryCounts, arg.UserID, arg.Search)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []GetUserLibraryCountsRow
+	for rows.Next() {
+		var i GetUserLibraryCountsRow
+		if err := rows.Scan(&i.Status, &i.GameCount); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const getUserLibraryPage = `-- name: GetUserLibraryPage :many
 SELECT
     g.id,
     g.title,
@@ -23,10 +64,27 @@ SELECT
 FROM user_logs l
 JOIN games g ON l.game_id = g.id
 WHERE l.user_id = $1
-ORDER BY l.updated_at DESC
+  AND ($2::log_status IS NULL OR l.status = $2::log_status)
+  AND ($3::text IS NULL OR g.title ILIKE '%' || $3::text || '%')
+ORDER BY
+    CASE WHEN $4::text = 'title' THEN LOWER(g.title) END ASC,
+    CASE WHEN $4::text = 'playtime' THEN l.playtime END DESC NULLS LAST,
+    CASE WHEN $4::text = 'rating' THEN l.rating END DESC NULLS LAST,
+    l.updated_at DESC,
+    g.id ASC
+LIMIT $6 OFFSET $5
 `
 
-type GetUserLibraryRow struct {
+type GetUserLibraryPageParams struct {
+	UserID     pgtype.UUID   `json:"user_id"`
+	Status     NullLogStatus `json:"status"`
+	Search     pgtype.Text   `json:"search"`
+	Sort       string        `json:"sort"`
+	PageOffset int32         `json:"page_offset"`
+	PageLimit  int32         `json:"page_limit"`
+}
+
+type GetUserLibraryPageRow struct {
 	ID        int64              `json:"id"`
 	Title     string             `json:"title"`
 	CoverID   pgtype.Text        `json:"cover_id"`
@@ -36,15 +94,22 @@ type GetUserLibraryRow struct {
 	UpdatedAt pgtype.Timestamptz `json:"updated_at"`
 }
 
-func (q *Queries) GetUserLibrary(ctx context.Context, userID pgtype.UUID) ([]GetUserLibraryRow, error) {
-	rows, err := q.db.Query(ctx, getUserLibrary, userID)
+func (q *Queries) GetUserLibraryPage(ctx context.Context, arg GetUserLibraryPageParams) ([]GetUserLibraryPageRow, error) {
+	rows, err := q.db.Query(ctx, getUserLibraryPage,
+		arg.UserID,
+		arg.Status,
+		arg.Search,
+		arg.Sort,
+		arg.PageOffset,
+		arg.PageLimit,
+	)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []GetUserLibraryRow
+	var items []GetUserLibraryPageRow
 	for rows.Next() {
-		var i GetUserLibraryRow
+		var i GetUserLibraryPageRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,

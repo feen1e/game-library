@@ -1,9 +1,13 @@
 <script lang="ts">
+	import Icon from '#lib/components/Icon.svelte';
+	import { page } from '$app/state';
+	import { untrack } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { api, ApiError } from '#lib/api.ts';
 	import ListCard from '#lib/components/ListCard.svelte';
 	import ShareButton from '#lib/components/ShareButton.svelte';
 	import type {
+		FavoriteGame,
 		FollowersHref,
 		FollowingHref,
 		FollowStatsResult,
@@ -21,6 +25,7 @@
 		username,
 		stats,
 		followStats,
+		favorites,
 		recentLibrary,
 		recentLists,
 		recentReviews,
@@ -34,6 +39,7 @@
 		username: string;
 		stats: UserStatsResult;
 		followStats: FollowStatsResult;
+		favorites: FavoriteGame[];
 		recentLibrary: LibraryGameResult[];
 		recentLists: ListSummary[];
 		recentReviews: UserReviewResult[];
@@ -58,7 +64,46 @@
 		{ label: 'Hours logged', value: `${stats.total_playtime_hours.toFixed(1)}h` }
 	]);
 
+	// Favorite games
+	let favoriteGames = $state<FavoriteGame[]>(untrack(() => favorites));
+	let isSavingFavorites = $state(false);
+	let favoritesError = $state('');
+
+	$effect(() => {
+		favoriteGames = favorites;
+		favoritesError = '';
+	});
+
+	async function saveFavorites(next: FavoriteGame[]) {
+		if (isSavingFavorites) return;
+		const previous = favoriteGames;
+		favoriteGames = next;
+		isSavingFavorites = true;
+		favoritesError = '';
+		try {
+			await api.profile.setMyFavorites(next.map((game) => game.game_id));
+		} catch (err) {
+			favoriteGames = previous;
+			favoritesError = err instanceof ApiError ? err.message : 'Failed to update favorite games.';
+		} finally {
+			isSavingFavorites = false;
+		}
+	}
+
+	function moveFavorite(index: number, offset: -1 | 1) {
+		const target = index + offset;
+		if (target < 0 || target >= favoriteGames.length) return;
+		const next = [...favoriteGames];
+		[next[index], next[target]] = [next[target], next[index]];
+		void saveFavorites(next);
+	}
+
+	function removeFavorite(index: number) {
+		void saveFavorites(favoriteGames.filter((_, i) => i !== index));
+	}
+
 	// Follow state
+	let isLoggedIn = $derived(!!page.data.user);
 	let isFollowing = $state(false);
 	let followersCount = $state(0);
 	let isTogglingFollow = $state(false);
@@ -143,6 +188,13 @@
 						>
 							Edit profile / sync Steam data
 						</a>
+					{:else if !isLoggedIn}
+						<a
+							href={resolve('/login')}
+							class="rounded-lg border border-black bg-black px-4 py-1.5 text-sm font-medium text-white transition-colors hover:border-blue-500 hover:bg-blue-500"
+						>
+							Log in to follow
+						</a>
 					{:else}
 						<button
 							type="button"
@@ -210,6 +262,95 @@
 		</dl>
 	</section>
 
+	<!-- Favorite games -->
+	{#if favoriteGames.length > 0 || isOwnProfile}
+		<section class="space-y-4">
+			<div class="border-b border-black pb-3">
+				<h2 class="text-xl font-bold text-black">Favorite games</h2>
+			</div>
+
+			{#if favoritesError}
+				<p role="alert" class="text-sm text-red-800">{favoritesError}</p>
+			{/if}
+
+			{#if favoriteGames.length === 0}
+				<div class="rounded-2xl border border-black bg-white p-10 text-center shadow-lg">
+					<p class="font-medium text-black">No favorite games yet.</p>
+					<p class="mt-1 text-sm text-gray-500">
+						Open a game from your library and use “Add to favorites” to show it here.
+					</p>
+				</div>
+			{:else}
+				<div class="grid grid-cols-2 gap-5 sm:grid-cols-3 md:grid-cols-5">
+					{#each favoriteGames as game, index (game.game_id)}
+						<div class="flex flex-col gap-2">
+							<a
+								href={resolve('/games/[id]', { id: String(game.game_id) })}
+								class="group overflow-hidden rounded-xl border border-black bg-white shadow-lg transition-colors hover:border-blue-500"
+							>
+								<div class="aspect-3/4 overflow-hidden bg-gray-100">
+									{#if game.cover_url}
+										<img
+											src={game.cover_url}
+											alt={game.title}
+											loading="lazy"
+											class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+										/>
+									{:else}
+										<div
+											class="flex h-full w-full items-center justify-center p-4 text-center text-xs font-medium text-gray-500"
+										>
+											{game.title}
+										</div>
+									{/if}
+								</div>
+								<div class="border-t border-black p-3">
+									<h3
+										class="line-clamp-1 text-sm font-semibold text-black transition-colors group-hover:text-blue-500"
+										title={game.title}
+									>
+										{game.title}
+									</h3>
+								</div>
+							</a>
+
+							{#if isOwnProfile}
+								<div class="flex items-center justify-between gap-1">
+									<button
+										type="button"
+										onclick={() => moveFavorite(index, -1)}
+										disabled={isSavingFavorites || index === 0}
+										aria-label="Move {game.title} left"
+										class="cursor-pointer rounded-lg border border-black bg-white p-1.5 text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+									>
+										<Icon name="chevron-left" />
+									</button>
+									<button
+										type="button"
+										onclick={() => removeFavorite(index)}
+										disabled={isSavingFavorites}
+										class="cursor-pointer rounded-lg border border-black bg-white px-2 py-1 text-xs font-medium text-black transition-colors hover:border-red-800 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-40"
+									>
+										Remove
+									</button>
+									<button
+										type="button"
+										onclick={() => moveFavorite(index, 1)}
+										disabled={isSavingFavorites || index === favoriteGames.length - 1}
+										aria-label="Move {game.title} right"
+										class="cursor-pointer rounded-lg border border-black bg-white p-1.5 text-black transition-colors hover:border-blue-500 hover:text-blue-500 disabled:cursor-not-allowed disabled:opacity-40"
+									>
+										<Icon name="chevron-right" />
+									</button>
+								</div>
+							{/if}
+						</div>
+					{/each}
+				</div>
+			{/if}
+		</section>
+	{/if}
+
 	<!-- Recent library -->
 	<section class="space-y-4">
 		<div class="flex items-center justify-between border-b border-black pb-3">
@@ -218,9 +359,10 @@
 				href={libraryHref
 					? resolve(libraryHref)
 					: resolve('/profile/[username]/library', { username })}
-				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+				class="inline-flex items-center gap-1 text-sm font-medium text-black underline transition-colors hover:text-blue-500"
 			>
-				View full library →
+				View full library
+				<Icon name="arrow-right" />
 			</a>
 		</div>
 
@@ -302,9 +444,10 @@
 			<h2 class="text-xl font-bold text-black">Lists</h2>
 			<a
 				href={listsHref ?? resolve('/profile/[username]/lists', { username })}
-				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+				class="inline-flex items-center gap-1 text-sm font-medium text-black underline transition-colors hover:text-blue-500"
 			>
-				View all lists →
+				View all lists
+				<Icon name="arrow-right" />
 			</a>
 		</div>
 
@@ -332,9 +475,10 @@
 			<h2 class="text-xl font-bold text-black">Recent reviews</h2>
 			<a
 				href={reviewsHref ?? resolve('/profile/[username]/reviews', { username })}
-				class="text-sm font-medium text-black underline transition-colors hover:text-blue-500"
+				class="inline-flex items-center gap-1 text-sm font-medium text-black underline transition-colors hover:text-blue-500"
 			>
-				View all reviews →
+				View all reviews
+				<Icon name="arrow-right" />
 			</a>
 		</div>
 
