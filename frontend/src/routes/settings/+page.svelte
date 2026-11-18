@@ -1,10 +1,18 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { resolve } from '$app/paths';
-	import { invalidate } from '$app/navigation';
+	import { goto, invalidate } from '$app/navigation';
 	import { api, ApiError } from '#lib/api.ts';
 	import type { PageProps } from './$types';
-	import type { AuthProvider } from '#lib/types.ts';
+	import type { AuthProvider, ImportStatusResponse } from '#lib/types.ts';
+	import { canUnlinkProvider } from '#lib/accounts.ts';
+	import {
+		describeImport,
+		isImportActive,
+		STEAM_PRIVACY_URL,
+		type ImportSource,
+		type ImportTone
+	} from '#lib/importStatus.ts';
 	import { untrack } from 'svelte';
 
 	let { data }: PageProps = $props();
@@ -17,9 +25,14 @@
 	const primaryButtonClass =
 		'cursor-pointer rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50';
 
+	const providers: { id: AuthProvider; label: string }[] = [
+		{ id: 'steam', label: 'Steam' },
+		{ id: 'google', label: 'Google' }
+	];
+
 	let isSteamConnected = $derived(data.authInfo.linked_providers.includes('steam'));
-	let isGoogleConnected = $derived(data.authInfo.linked_providers.includes('google'));
 	let hasPassword = $derived(data.authInfo.has_password);
+	let canUnlink = $derived(canUnlinkProvider(data.authInfo));
 
 	function connectProvider(provider: AuthProvider) {
 		window.location.assign(`/api/v1/auth/${provider}`);
@@ -72,24 +85,128 @@
 		}
 	}
 
+	// Unlinking providers
+	let unlinkForm = $state(newFormState());
+
+	async function disconnectProvider(provider: AuthProvider) {
+		const ok = await submitForm(
+			unlinkForm,
+			async () => (await api.auth.unlinkProvider(provider)).message,
+			'Failed to disconnect the account. Please try again.'
+		);
+		if (ok) {
+			await invalidate('app:settings');
+		}
+	}
+
 	// Steam import state
-	let isImporting = $state(false);
-	let importSuccess = $state('');
+	const IMPORT_POLL_INTERVAL_MS = 3000;
+
+	const importSources: { source: ImportSource; label: string; button: string }[] = [
+		{ source: 'library', label: 'Library', button: 'Import library' },
+		{ source: 'wishlist', label: 'Wishlist', button: 'Import wishlist' }
+	];
+
+	let importStatus = $state<ImportStatusResponse>({ library: null, wishlist: null });
+	let importStarting = $state<ImportSource | null>(null);
 	let importError = $state('');
 
-	async function handleSteamImport() {
-		isImporting = true;
-		importSuccess = '';
+	let anyImportActive = $derived(
+		isImportActive(importStatus.library) || isImportActive(importStatus.wishlist)
+	);
+
+	async function refreshImportStatus() {
+		try {
+			importStatus = await api.imports.steamStatus();
+		} catch {
+			// keep the last known status; the next poll will try again
+		}
+	}
+
+	// load the status of the last import when the page opens
+	$effect(() => {
+		if (!isSteamConnected) return;
+		untrack(() => refreshImportStatus());
+	});
+
+	// poll while any import is queued or running
+	$effect(() => {
+		if (!anyImportActive) return;
+		const interval = setInterval(refreshImportStatus, IMPORT_POLL_INTERVAL_MS);
+		return () => clearInterval(interval);
+	});
+
+	async function startImport(source: ImportSource) {
+		importStarting = source;
 		importError = '';
 
 		try {
-			const res = await api.imports.steam();
-			importSuccess = res.message;
+			if (source === 'wishlist') {
+				await api.imports.steamWishlist();
+			} else {
+				await api.imports.steam();
+			}
+			await refreshImportStatus();
 		} catch (err) {
 			importError =
 				err instanceof ApiError ? err.message : 'Failed to start Steam import. Please try again.';
 		} finally {
-			isImporting = false;
+			importStarting = null;
+		}
+	}
+
+	const toneClass: Record<ImportTone, string> = {
+		info: 'border-blue-900 bg-blue-100 text-blue-900',
+		success: 'border-emerald-950 bg-emerald-200 text-emerald-950',
+		error: 'border-red-800 bg-red-200 text-red-800'
+	};
+
+	// Profile (bio)
+	const MAX_BIO_LENGTH = 500;
+	let bio = $state(untrack(() => data.user.bio ?? ''));
+	let bioForm = $state(newFormState());
+	let bioUnchanged = $derived(bio.trim() === (data.user.bio ?? ''));
+
+	async function handleUpdateBio(e: SubmitEvent) {
+		e.preventDefault();
+
+		const ok = await submitForm(
+			bioForm,
+			async () => (await api.profile.updateProfile({ bio: bio.trim() })).message,
+			'Failed to update profile. Please try again.'
+		);
+
+		if (ok) {
+			await invalidate('app:auth');
+		}
+	}
+
+	// Delete account
+	let deleteConfirmUsername = $state('');
+	let deletePassword = $state('');
+	let deleteForm = $state(newFormState());
+	let deleteConfirmed = $derived(
+		deleteConfirmUsername.trim().toLowerCase() === data.user.username.toLowerCase()
+	);
+
+	async function handleDeleteAccount(e: SubmitEvent) {
+		e.preventDefault();
+		if (!deleteConfirmed) return;
+
+		const ok = await submitForm(
+			deleteForm,
+			async () =>
+				(
+					await api.auth.deleteAccount({
+						confirm_username: deleteConfirmUsername.trim(),
+						password: hasPassword ? deletePassword : undefined
+					})
+				).message,
+			'Failed to delete account. Please try again.'
+		);
+
+		if (ok) {
+			await goto(resolve('/'), { invalidateAll: true });
 		}
 	}
 
@@ -270,106 +387,167 @@
 	<!-- Section 1: social accounts linking -->
 	<section class="rounded-2xl border border-black bg-white p-6 shadow-lg">
 		<h2 class="text-lg font-semibold text-black">Connected accounts</h2>
-		<p class="mt-1 mb-5 text-sm text-gray-500">Connect your Steam or Google account</p>
+		<p class="mt-1 mb-5 text-sm text-gray-500">
+			Connect or disconnect your Steam and Google accounts
+		</p>
+
+		{@render feedback(unlinkForm)}
 
 		<div class="grid gap-4 sm:grid-cols-2">
-			<!-- Steam card -->
-			<div class="flex items-center justify-between rounded-xl border border-black bg-gray-100 p-4">
-				<div class="flex items-center gap-3">
-					<span class="font-medium text-black">Steam</span>
-					{#if isSteamConnected}
-						<span
-							class="rounded-full border border-emerald-950 bg-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-950"
+			{#each providers as provider (provider.id)}
+				{@const connected = data.authInfo.linked_providers.includes(provider.id)}
+				<div
+					class="flex items-center justify-between rounded-xl border border-black bg-gray-100 p-4"
+				>
+					<div class="flex items-center gap-3">
+						<span class="font-medium text-black">{provider.label}</span>
+						{#if connected}
+							<span
+								class="rounded-full border border-emerald-950 bg-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-950"
+							>
+								Connected
+							</span>
+						{/if}
+					</div>
+
+					{#if connected}
+						<button
+							type="button"
+							onclick={() => disconnectProvider(provider.id)}
+							disabled={unlinkForm.saving || !canUnlink}
+							title={canUnlink
+								? undefined
+								: 'Set a password or connect another account before disconnecting this one'}
+							class="cursor-pointer rounded-lg border border-black bg-white px-3 py-1.5 text-xs font-medium text-black transition-colors hover:border-red-800 hover:text-red-800 disabled:cursor-not-allowed disabled:opacity-50"
 						>
-							Connected
-						</span>
+							Disconnect
+						</button>
+					{:else}
+						<button
+							type="button"
+							onclick={() => connectProvider(provider.id)}
+							class="cursor-pointer rounded-lg border bg-black px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
+						>
+							Connect
+						</button>
 					{/if}
 				</div>
-
-				{#if !isSteamConnected}
-					<button
-						type="button"
-						onclick={() => connectProvider('steam')}
-						class="cursor-pointer rounded-lg border bg-black px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
-					>
-						Connect
-					</button>
-				{/if}
-			</div>
-
-			<!-- Google card -->
-			<div class="flex items-center justify-between rounded-xl border border-black bg-gray-100 p-4">
-				<div class="flex items-center gap-3">
-					<span class="font-medium text-black">Google</span>
-					{#if isGoogleConnected}
-						<span
-							class="rounded-full border border-emerald-950 bg-emerald-200 px-2.5 py-0.5 text-xs font-medium text-emerald-950"
-						>
-							Connected
-						</span>
-					{/if}
-				</div>
-
-				{#if !isGoogleConnected}
-					<button
-						type="button"
-						onclick={() => connectProvider('google')}
-						class="cursor-pointer rounded-lg border bg-black px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-500"
-					>
-						Connect
-					</button>
-				{/if}
-			</div>
+			{/each}
 		</div>
+		{#if !canUnlink}
+			<p class="mt-3 text-xs text-gray-500">
+				This is your only sign-in method. Set a password below or connect another account to be able
+				to disconnect it.
+			</p>
+		{/if}
 	</section>
 
 	<!-- Section 2: steam import -->
 	<section class="rounded-2xl border border-black bg-white p-6 shadow-lg">
-		<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-			<div>
-				<h2 class="text-lg font-semibold text-black">Steam library sync</h2>
-				<p class="mt-1 text-sm text-gray-500">
-					Import your owned games and playtime from Steam in the background. Make sure your Steam
-					account is connected and your Game Details privacy is set to Public.
-				</p>
-			</div>
-
-			<button
-				type="button"
-				onclick={handleSteamImport}
-				disabled={isImporting}
-				class="shrink-0 cursor-pointer rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:opacity-50"
-			>
-				{isImporting ? 'Queueing import...' : 'Import from Steam'}
-			</button>
-		</div>
-
-		{#if importSuccess}
-			<div
-				role="status"
-				class="mt-4 flex items-center justify-between rounded-lg border border-emerald-950 bg-emerald-200 px-4 py-3 text-sm text-emerald-950"
-			>
-				<span>{importSuccess}</span>
-				<a
-					href={resolve('/profile/[username]/library', { username: data.user.username })}
-					class="ml-4 font-medium text-emerald-950 underline hover:text-black"
-				>
-					View library
-				</a>
-			</div>
-		{/if}
+		<h2 class="text-lg font-semibold text-black">Steam sync</h2>
+		<p class="mt-1 mb-5 text-sm text-gray-500">
+			Import your owned games with playtime, or your wishlist, from Steam. Imports run in the
+			background. Your Steam account must be connected, and your game details and wishlist must be
+			visible to the public.
+		</p>
 
 		{#if importError}
 			<div
 				role="alert"
-				class="mt-4 rounded-lg border border-red-800 bg-red-200 px-4 py-3 text-sm text-red-800"
+				class="mb-4 rounded-lg border border-red-800 bg-red-200 px-4 py-3 text-sm text-red-800"
 			>
 				{importError}
 			</div>
 		{/if}
+
+		<div class="space-y-4">
+			{#each importSources as item (item.source)}
+				{@const status = importStatus[item.source]}
+				<div class="rounded-lg border border-gray-300 p-4">
+					<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+						<span class="font-medium text-black">{item.label}</span>
+						<button
+							type="button"
+							onclick={() => startImport(item.source)}
+							disabled={!isSteamConnected || importStarting !== null || isImportActive(status)}
+							class="shrink-0 cursor-pointer rounded-lg bg-black px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-500 disabled:cursor-not-allowed disabled:opacity-50"
+						>
+							{#if importStarting === item.source}
+								Queueing...
+							{:else if isImportActive(status)}
+								Importing...
+							{:else}
+								{item.button}
+							{/if}
+						</button>
+					</div>
+
+					{#if status}
+						{@const info = describeImport(item.source, status)}
+						<div
+							role={info.tone === 'error' ? 'alert' : 'status'}
+							aria-live="polite"
+							class="mt-3 rounded-lg border px-4 py-3 text-sm {toneClass[info.tone]}"
+						>
+							<p>{info.text}</p>
+							<div class="mt-2 flex flex-wrap gap-4">
+								{#if info.showPrivacyLink}
+									<a
+										href={STEAM_PRIVACY_URL}
+										target="_blank"
+										rel="external noopener noreferrer"
+										class="font-medium underline hover:text-black"
+									>
+										Open Steam privacy settings
+									</a>
+								{/if}
+								{#if status.state === 'completed' && status.imported > 0}
+									<a
+										href={resolve('/profile/[username]/library', { username: data.user.username })}
+										class="font-medium underline hover:text-black"
+									>
+										View library
+									</a>
+								{/if}
+							</div>
+						</div>
+					{/if}
+				</div>
+			{/each}
+		</div>
+
+		{#if !isSteamConnected}
+			<p class="mt-4 text-sm text-gray-500">Connect your Steam account above to enable imports.</p>
+		{/if}
 	</section>
 
-	<!-- Section 3: username -->
+	<!-- Section 3: profile -->
+	<section class="rounded-2xl border border-black bg-white p-6 shadow-lg">
+		<h2 class="text-lg font-semibold text-black">Profile</h2>
+		<p class="mt-1 mb-5 text-sm text-gray-500">A short description shown on your profile page.</p>
+
+		{@render feedback(bioForm)}
+
+		<form onsubmit={handleUpdateBio} class="space-y-4">
+			<div>
+				<label for="settings-bio" class={labelClass}>Bio</label>
+				<textarea
+					id="settings-bio"
+					rows="4"
+					maxlength={MAX_BIO_LENGTH}
+					bind:value={bio}
+					placeholder="Tell others what you like to play"
+					class={inputClass}></textarea>
+				<p class="mt-1 text-right text-xs text-gray-500">{bio.length}/{MAX_BIO_LENGTH}</p>
+			</div>
+
+			<button type="submit" disabled={bioForm.saving || bioUnchanged} class={primaryButtonClass}>
+				{bioForm.saving ? 'Saving...' : 'Save profile'}
+			</button>
+		</form>
+	</section>
+
+	<!-- Section 4: username -->
 	<section class="rounded-2xl border border-black bg-white p-6 shadow-lg">
 		<h2 class="text-lg font-semibold text-black">Username</h2>
 		<p class="mt-1 mb-5 text-sm text-gray-500">
@@ -401,7 +579,7 @@
 		</form>
 	</section>
 
-	<!-- Section 4: email & password -->
+	<!-- Section 5: email & password -->
 	<section class="rounded-2xl border border-black bg-white p-6 shadow-lg">
 		<h2 class="text-lg font-semibold text-black">Email & password</h2>
 
@@ -564,5 +742,53 @@
 				</div>
 			</div>
 		{/if}
+	</section>
+	<!-- Section 6: delete account -->
+	<section class="rounded-2xl border border-red-800 bg-white p-6 shadow-lg">
+		<h2 class="text-lg font-semibold text-red-800">Delete account</h2>
+		<p class="mt-1 mb-5 text-sm text-gray-500">
+			This permanently deletes your account together with your library, ratings, reviews, lists,
+			favorites and follows. This cannot be undone.
+		</p>
+
+		{@render feedback(deleteForm)}
+
+		<form onsubmit={handleDeleteAccount} class="max-w-md space-y-4">
+			<div>
+				<label for="delete-confirm-username" class={labelClass}>
+					Type your username <span class="font-medium text-black">{data.user.username}</span> to confirm
+				</label>
+				<input
+					id="delete-confirm-username"
+					type="text"
+					required
+					autocomplete="off"
+					bind:value={deleteConfirmUsername}
+					class={inputClass}
+				/>
+			</div>
+
+			{#if hasPassword}
+				<div>
+					<label for="delete-password" class={labelClass}>Current password</label>
+					<input
+						id="delete-password"
+						type="password"
+						required
+						autocomplete="current-password"
+						bind:value={deletePassword}
+						class={inputClass}
+					/>
+				</div>
+			{/if}
+
+			<button
+				type="submit"
+				disabled={deleteForm.saving || !deleteConfirmed}
+				class="cursor-pointer rounded-lg bg-red-800 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-50"
+			>
+				{deleteForm.saving ? 'Deleting...' : 'Delete my account'}
+			</button>
+		</form>
 	</section>
 </div>
