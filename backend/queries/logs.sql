@@ -13,13 +13,13 @@ INSERT INTO user_logs(
     sqlc.arg(status),
     sqlc.arg(rating),
     sqlc.arg(review),
-    sqlc.arg(playtime),
+    COALESCE(sqlc.narg(playtime)::numeric, 0),
     sqlc.arg(contains_spoiler)
 ) ON CONFLICT (user_id, game_id) DO UPDATE
 SET status = EXCLUDED.status,
     rating = EXCLUDED.rating,
     review = EXCLUDED.review,
-    playtime = EXCLUDED.playtime,
+    playtime = COALESCE(sqlc.narg(playtime)::numeric, user_logs.playtime),
     contains_spoiler = EXCLUDED.contains_spoiler,
     updated_at = NOW()
 RETURNING *;

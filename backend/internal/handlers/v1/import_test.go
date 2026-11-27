@@ -2,6 +2,7 @@ package v1_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -33,6 +34,7 @@ type ImportTestEnv struct {
 	Pool          *pgxpool.Pool
 	IGDBClient    *igdb.Client
 	RedisClient   *redis.Client
+	RedisAddr     string
 }
 
 const (
@@ -52,6 +54,7 @@ func setupImportTestEnv(t *testing.T) *ImportTestEnv {
 	pool, err := pgxpool.New(ctx, dbURL)
 	require.NoError(t, err)
 
+	_, _ = pool.Exec(ctx, "TRUNCATE TABLE accounts, users, games, user_logs CASCADE;")
 	t.Cleanup(func() {
 		_ = asynqClient.Close()
 		_ = redisClient.Close()
@@ -81,7 +84,12 @@ func setupImportTestEnv(t *testing.T) *ImportTestEnv {
 		Pool:          pool,
 		IGDBClient:    igdbClient,
 		RedisClient:   redisClient,
+		RedisAddr:     mr.Addr(),
 	}
+}
+
+func unexpectedRequest(req *http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("unexpected request to %s", req.URL)
 }
 
 func seedSteamAccount(t *testing.T, db *database.Queries, userUUID pgtype.UUID) {
@@ -111,6 +119,15 @@ func TestImportHandler_ImportSteamGames(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusAccepted, rec.Result().StatusCode)
 		assert.Contains(t, rec.Body.String(), "Steam import started")
+
+		inspector := asynq.NewInspector(asynq.RedisClientOpt{Addr: env.RedisAddr})
+		t.Cleanup(func() { _ = inspector.Close() })
+		pending, err := inspector.ListPendingTasks("default")
+		require.NoError(t, err)
+		require.Len(t, pending, 1)
+		assert.Equal(t, tasks.TypeImportSteamGames, pending[0].Type)
+		assert.Contains(t, string(pending[0].Payload), userIDString)
+		assert.Contains(t, string(pending[0].Payload), testSteamUserID)
 	})
 
 	t.Run("Returns bad request if no Steam account is linked", func(t *testing.T) {
@@ -170,8 +187,7 @@ func TestWorker_SteamImportProcess(t *testing.T) {
 
 			if strings.Contains(urlString, "api.igdb.com") {
 				bodyBytes, _ := io.ReadAll(req.Body)
-				assert.Contains(t, string(bodyBytes), `20`)
-				assert.NotContains(t, string(bodyBytes), `10`)
+				assert.Contains(t, string(bodyBytes), `external_games.uid = (20)`)
 				igdbJSON := `[{
 					"id": 2000,
 					"name": "Missing Game",
@@ -183,7 +199,7 @@ func TestWorker_SteamImportProcess(t *testing.T) {
 					Body:       io.NopCloser(strings.NewReader(igdbJSON)),
 				}, nil
 			}
-			return nil, nil
+			return unexpectedRequest(req)
 		}
 
 		processor := workers.SteamImportProcessor{
@@ -202,14 +218,23 @@ func TestWorker_SteamImportProcess(t *testing.T) {
 		require.NoError(t, err)
 		assert.Len(t, logs, 2)
 
+		byGame := map[int64]database.GetUserLogsRow{}
 		for _, log := range logs {
-			switch log.GameID {
-			case 1000:
-				assert.Equal(t, database.LogStatusPlayed, log.Status)
-			case 2000:
-				assert.Equal(t, database.LogStatusBacklog, log.Status)
-			}
+			byGame[log.GameID] = log
 		}
+		require.Contains(t, byGame, int64(1000))
+		require.Contains(t, byGame, int64(2000))
+
+		assert.Equal(t, database.LogStatusPlayed, byGame[1000].Status)
+		assert.Equal(t, database.LogStatusBacklog, byGame[2000].Status)
+		playtime, err := byGame[1000].Playtime.Float64Value()
+		require.NoError(t, err)
+		assert.InDelta(t, 1.0, playtime.Float64, 0.001)
+
+		mapped, err := env.DB.GetGamesBySteamIDs(ctx, []int64{20})
+		require.NoError(t, err)
+		require.Len(t, mapped, 1)
+		assert.Equal(t, int64(2000), mapped[0].ID)
 	})
 }
 
@@ -242,7 +267,7 @@ func runWorkerWithSteamResponse(t *testing.T, env *ImportTestEnv, steamJSON stri
 				Body:       io.NopCloser(strings.NewReader(igdbJSON)),
 			}, nil
 		}
-		return nil, nil
+		return unexpectedRequest(req)
 	}
 
 	processor := workers.SteamImportProcessor{

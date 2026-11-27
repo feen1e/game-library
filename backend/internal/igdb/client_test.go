@@ -72,12 +72,33 @@ func TestGetAccessToken(t *testing.T) {
 		token, err := client.getAccessToken(ctx)
 
 		assert.NoError(t, err)
-		assert.Equal(t, token, "test_token")
+		assert.Equal(t, "test_token", token)
 
 		cached, err := client.redisClient.Get(ctx, "igdb:access_token").Result()
 
 		assert.NoError(t, err)
-		assert.Equal(t, cached, "test_token")
+		assert.Equal(t, "test_token", cached)
+
+		// a token valid for less than a day is cached for half of its lifetime
+		ttl := client.redisClient.TTL(ctx, "igdb:access_token").Val()
+		assert.InDelta(t, (30 * time.Minute).Seconds(), ttl.Seconds(), 5)
+	})
+
+	t.Run("Caches a long-lived token until one day before it expires", func(t *testing.T) {
+		require.NoError(t, client.redisClient.Del(ctx, "igdb:access_token").Err())
+		mockTransport.roundTripFunc = func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(strings.NewReader(`{"access_token": "long_token", "expires_in": 5184000}`)),
+				Header:     make(http.Header),
+			}, nil
+		}
+
+		_, err := client.getAccessToken(ctx)
+		require.NoError(t, err)
+
+		ttl := client.redisClient.TTL(ctx, "igdb:access_token").Val()
+		assert.InDelta(t, (60*24*time.Hour - 24*time.Hour).Seconds(), ttl.Seconds(), 5)
 	})
 
 	t.Run("Fetches access token from cache", func(t *testing.T) {
@@ -91,7 +112,7 @@ func TestGetAccessToken(t *testing.T) {
 
 		token, err := client.getAccessToken(ctx)
 		assert.NoError(t, err)
-		assert.Equal(t, token, "cached_token")
+		assert.Equal(t, "cached_token", token)
 	})
 }
 
@@ -138,9 +159,25 @@ func TestPost(t *testing.T) {
 
 		result, err := client.Post(context.Background(), "games", "invalid query")
 
-		assert.Error(t, err)
+		require.Error(t, err)
 		assert.Contains(t, err.Error(), "igdb error 400")
 		assert.Contains(t, err.Error(), "bad query")
 		assert.Nil(t, result)
+
+		assert.Equal(t, int64(1), client.redisClient.Exists(context.Background(), "igdb:access_token").Val())
+	})
+
+	t.Run("Drops a rejected token so the next request fetches a new one", func(t *testing.T) {
+		mockTransport.roundTripFunc = func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusUnauthorized,
+				Body:       io.NopCloser(strings.NewReader(`{"message":"invalid token"}`)),
+				Header:     make(http.Header),
+			}, nil
+		}
+
+		_, err := client.Post(context.Background(), "games", "fields name;")
+		require.Error(t, err)
+		assert.Equal(t, int64(0), client.redisClient.Exists(context.Background(), "igdb:access_token").Val())
 	})
 }

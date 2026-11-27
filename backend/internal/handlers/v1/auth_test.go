@@ -15,6 +15,7 @@ import (
 	"github.com/alicebob/miniredis/v2"
 	"github.com/feen1e/game-library/backend/internal/database"
 	v1 "github.com/feen1e/game-library/backend/internal/handlers/v1"
+	"github.com/feen1e/game-library/backend/internal/tasks"
 	"github.com/feen1e/game-library/backend/internal/validators"
 	"github.com/go-playground/validator/v10"
 	"github.com/jackc/pgx/v5/pgtype"
@@ -31,7 +32,7 @@ type AuthTestEnv struct {
 	Pool        *pgxpool.Pool
 	DB          *database.Queries
 	RedisServer *miniredis.Miniredis
-	RedicClient *redis.Client
+	RedisClient *redis.Client
 }
 
 type RequestValidator struct {
@@ -52,14 +53,8 @@ func setupAuthTestEnv(t *testing.T) *AuthTestEnv {
 	}
 
 	pool, err := pgxpool.New(ctx, dbURL)
-	if err != nil {
-		t.Skipf("Skipping DB tests - cannot connect to Postgres: %v", err)
-	}
-
-	if err := pool.Ping(ctx); err != nil {
-		pool.Close()
-		t.Skipf("Skipping DB tests - Postgres unreachable: %v", err)
-	}
+	require.NoError(t, err)
+	require.NoError(t, pool.Ping(ctx), "the test database must be running (TEST_DATABASE_URL)")
 
 	dbQueries := database.New(pool)
 
@@ -113,7 +108,7 @@ func setupAuthTestEnv(t *testing.T) *AuthTestEnv {
 		Pool:        pool,
 		DB:          dbQueries,
 		RedisServer: mr,
-		RedicClient: redisClient,
+		RedisClient: redisClient,
 	}
 }
 
@@ -159,7 +154,7 @@ func TestAuthHandler_Register(t *testing.T) {
 		require.NotNil(t, sessionCookie, "Session cookie should be set")
 		assert.NotEmpty(t, sessionCookie.Value)
 
-		val, err := env.RedicClient.Get(context.Background(), "session:"+sessionCookie.Value).Result()
+		val, err := env.RedisClient.Get(context.Background(), "session:"+sessionCookie.Value).Result()
 
 		assert.NoError(t, err)
 		assert.NotEmpty(t, val)
@@ -351,6 +346,9 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 		err := env.Handler.Login(c)
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusUnauthorized, rec.Code)
+		for _, cookie := range rec.Result().Cookies() {
+			assert.NotEqual(t, "session_id", cookie.Name, "a failed login must not create a session")
+		}
 	})
 
 	t.Run("Login fails with malformed json", func(t *testing.T) {
@@ -445,6 +443,16 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 
 		exists := env.RedisServer.Exists("session:" + sessionID)
 		assert.False(t, exists, "Redis session should be deleted")
+
+		var cleared *http.Cookie
+		for _, cookie := range rec.Result().Cookies() {
+			if cookie.Name == "session_id" {
+				cleared = cookie
+			}
+		}
+		require.NotNil(t, cleared, "the session cookie should be cleared")
+		assert.Empty(t, cleared.Value)
+		assert.Negative(t, cleared.MaxAge, "the cookie should expire immediately")
 	})
 
 	t.Run("Logout executes safely when no cookie is provided", func(t *testing.T) {
@@ -452,7 +460,7 @@ func TestAuthHandler_LoginAndLogout(t *testing.T) {
 		rec := httptest.NewRecorder()
 		c := env.Echo.NewContext(req, rec)
 
-		err = env.Handler.Logout(c)
+		err := env.Handler.Logout(c)
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
 	})
@@ -485,6 +493,35 @@ func TestAuthHandler_SetCredentials(t *testing.T) {
 		updatedUser, err := env.DB.GetUserByIdentifier(ctx, "newemail@example.com")
 		require.NoError(t, err)
 		assert.True(t, updatedUser.PasswordHash.Valid)
+	})
+
+	t.Run("Refuses to replace existing credentials", func(t *testing.T) {
+		userID := createLocalUser(t, env, "haspassword", "haspassword@example.com", testPassword)
+
+		rec := sendJSON(env, http.MethodPost, "/api/v1/me/credentials", userID,
+			`{"email":"another@example.com","password":"An0ther-strong-password-901"}`)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+
+		// the original credentials still work
+		user, err := env.DB.GetUserByIdentifier(ctx, "haspassword@example.com")
+		require.NoError(t, err)
+		match, err := argon2id.ComparePasswordAndHash(testPassword, user.PasswordHash.String)
+		require.NoError(t, err)
+		assert.True(t, match)
+	})
+
+	t.Run("Rejects an email used by another account", func(t *testing.T) {
+		createLocalUser(t, env, "emailowner", "owned@example.com", testPassword)
+		social, err := env.DB.CreateUser(ctx, database.CreateUserParams{Username: "socialuser2"})
+		require.NoError(t, err)
+
+		rec := sendJSON(env, http.MethodPost, "/api/v1/me/credentials", social.ID.String(),
+			`{"email":"owned@example.com","password":"An0ther-strong-password-901"}`)
+		assert.Equal(t, http.StatusConflict, rec.Code)
+
+		credentials, err := env.DB.GetUserCredentials(ctx, social.ID)
+		require.NoError(t, err)
+		assert.False(t, credentials.PasswordHash.Valid, "no password may be set when the request fails")
 	})
 }
 
@@ -756,12 +793,36 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 	env := setupAuthTestEnv(t)
 	ctx := context.Background()
 
-	t.Run("Deletes the account and all its sessions", func(t *testing.T) {
+	t.Run("Deletes the account, all its data and sessions", func(t *testing.T) {
 		cleanDB(t, env.Pool)
 		userID := createLocalUser(t, env, "leaving", "leaving@example.com", testPassword)
+		friendID := createLocalUser(t, env, "friend", "friend@example.com", testPassword)
 		require.NoError(t, env.RedisServer.Set("session:device-1", userID))
 		_, err := env.RedisServer.SAdd("user_sessions:"+userID, "device-1")
 		require.NoError(t, err)
+		require.NoError(t, tasks.SetImportStatus(ctx, env.RedisClient, tasks.SourceLibrary, userID,
+			tasks.ImportStatus{State: tasks.StateCompleted}))
+
+		require.NoError(t, env.DB.UpsertGame(ctx, database.UpsertGameParams{ID: 4242, Title: "Deleted account game"}))
+		// every statement uses both parameters: $1 is the deleted user, $2 the other user
+		for _, statement := range []string{
+			`INSERT INTO user_logs (user_id, game_id, status, rating, review)
+			 VALUES ($1::uuid, 4242, 'completed', 8, 'Bye'), ($2::uuid, 4242, 'played', 6, 'Hi')`,
+			`INSERT INTO review_kudos (user_id, review_user_id, review_game_id)
+			 VALUES ($1::uuid, $2::uuid, 4242), ($2::uuid, $1::uuid, 4242)`,
+			`INSERT INTO followers (follower_id, following_id) VALUES ($1::uuid, $2::uuid), ($2::uuid, $1::uuid)`,
+		} {
+			_, err := env.Pool.Exec(ctx, statement, userID, friendID)
+			require.NoError(t, err, statement)
+		}
+		for _, statement := range []string{
+			`INSERT INTO lists (user_id, title) VALUES ($1::uuid, 'My list')`,
+			`INSERT INTO user_favorites (user_id, game_id, position) VALUES ($1::uuid, 4242, 1)`,
+			`INSERT INTO accounts (user_id, provider, provider_user_id) VALUES ($1::uuid, 'steam', 'leaving-steam')`,
+		} {
+			_, err := env.Pool.Exec(ctx, statement, userID)
+			require.NoError(t, err, statement)
+		}
 
 		body := fmt.Sprintf(`{"confirm_username":"LEAVING","password":%q}`, testPassword)
 		rec := sendJSON(env, http.MethodDelete, "/api/v1/me", userID, body)
@@ -771,6 +832,25 @@ func TestAuthHandler_DeleteAccount(t *testing.T) {
 		assert.Error(t, err)
 		assert.False(t, env.RedisServer.Exists("session:device-1"))
 		assert.False(t, env.RedisServer.Exists("user_sessions:"+userID))
+		status, err := tasks.GetImportStatus(ctx, env.RedisClient, tasks.SourceLibrary, userID)
+		require.NoError(t, err)
+		assert.Nil(t, status, "the import status must be removed")
+
+		var remaining int
+		require.NoError(t, env.Pool.QueryRow(ctx, `
+			SELECT (SELECT COUNT(*) FROM user_logs WHERE user_id = $1::uuid)
+			     + (SELECT COUNT(*) FROM review_kudos WHERE user_id = $1::uuid OR review_user_id = $1::uuid)
+			     + (SELECT COUNT(*) FROM lists WHERE user_id = $1::uuid)
+			     + (SELECT COUNT(*) FROM user_favorites WHERE user_id = $1::uuid)
+			     + (SELECT COUNT(*) FROM followers WHERE follower_id = $1::uuid OR following_id = $1::uuid)
+			     + (SELECT COUNT(*) FROM accounts WHERE user_id = $1::uuid)`, userID).Scan(&remaining))
+		assert.Zero(t, remaining, "no data of the deleted user may remain")
+
+		// the other user keeps their own data
+		var friendLogs int
+		require.NoError(t, env.Pool.QueryRow(ctx,
+			`SELECT COUNT(*) FROM user_logs WHERE user_id = $1::uuid`, friendID).Scan(&friendLogs))
+		assert.Equal(t, 1, friendLogs)
 	})
 
 	t.Run("Requires the matching username", func(t *testing.T) {

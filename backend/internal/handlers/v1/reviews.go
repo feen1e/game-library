@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -8,9 +9,12 @@ import (
 
 	"github.com/feen1e/game-library/backend/internal/database"
 	"github.com/feen1e/game-library/backend/internal/models"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/labstack/echo/v5"
 )
+
+const foreignKeyViolation = "23503"
 
 type ReviewHandler struct {
 	DB *database.Queries
@@ -167,6 +171,10 @@ func (h *ReviewHandler) GiveKudos(c *echo.Context) error {
 		ReviewUserID: reviewUserUUID,
 	})
 
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolation {
+		return c.JSON(http.StatusNotFound, map[string]string{"error": "Review not found"})
+	}
 	if err != nil {
 		c.Logger().Error("Failed to add kudos to review", "error", err, "review_game_id", reviewGameID, "review_user_id", reviewUserIDString)
 		return c.JSON(http.StatusInternalServerError, map[string]string{"error": "Failed to give kudos to the review"})

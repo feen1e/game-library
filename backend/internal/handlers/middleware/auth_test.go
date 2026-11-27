@@ -9,12 +9,30 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/redis/go-redis/v9"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
+func unavailableRedis(t *testing.T) *redis.Client {
+	t.Helper()
+	mr := miniredis.RunT(t)
+	addr := mr.Addr()
+	mr.Close()
+	client := redis.NewClient(&redis.Options{Addr: addr, MaxRetries: -1})
+	t.Cleanup(func() { _ = client.Close() })
+	return client
+}
+
+func sessionCookieFrom(recorder *httptest.ResponseRecorder) *http.Cookie {
+	for _, cookie := range recorder.Result().Cookies() {
+		if cookie.Name == "session_id" {
+			return cookie
+		}
+	}
+	return nil
+}
+
 func TestRequireAuthMiddleware(t *testing.T) {
-	mr, err := miniredis.Run()
-	assert.NoError(t, err)
-	defer mr.Close()
+	mr := miniredis.RunT(t)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: mr.Addr(),
@@ -30,8 +48,9 @@ func TestRequireAuthMiddleware(t *testing.T) {
 	// Dummy handler to check if middleware passed, returns 200 OK
 	dummyHandler := func(c *echo.Context) error {
 		// Verify if middleware correctly attached user ID
-		userID := c.Get("user_id").(string)
-		assert.Equal(t, userID, fakeUserID)
+		userID, ok := c.Get("user_id").(string)
+		assert.True(t, ok, "the middleware must set the user id")
+		assert.Equal(t, fakeUserID, userID)
 		return c.String(http.StatusOK, "Success")
 	}
 
@@ -75,14 +94,15 @@ func TestRequireAuthMiddleware(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusUnauthorized, recorder.Code)
+
+		cleared := sessionCookieFrom(recorder)
+		require.NotNil(t, cleared, "the stale session cookie should be cleared")
+		assert.Empty(t, cleared.Value)
+		assert.Negative(t, cleared.MaxAge)
 	})
 
 	t.Run("Redis connection error", func(t *testing.T) {
-		brokenRedis := redis.NewClient(&redis.Options{
-			Addr: "localhost:9999",
-		})
-
-		brokenMw := RequireAuth(brokenRedis)
+		brokenMw := RequireAuth(unavailableRedis(t))
 
 		request := httptest.NewRequest(http.MethodGet, "/private", nil)
 		request.AddCookie(&http.Cookie{
@@ -101,9 +121,7 @@ func TestRequireAuthMiddleware(t *testing.T) {
 }
 
 func TestOptionalAuthMiddleware(t *testing.T) {
-	mr, err := miniredis.Run()
-	assert.NoError(t, err)
-	defer mr.Close()
+	mr := miniredis.RunT(t)
 
 	redisClient := redis.NewClient(&redis.Options{
 		Addr: mr.Addr(),
@@ -152,22 +170,13 @@ func TestOptionalAuthMiddleware(t *testing.T) {
 		assert.Equal(t, http.StatusOK, recorder.Code)
 		assert.Empty(t, seenUserID)
 
-		var cleared *http.Cookie
-		for _, cookie := range recorder.Result().Cookies() {
-			if cookie.Name == "session_id" {
-				cleared = cookie
-			}
-		}
-		if assert.NotNil(t, cleared, "the stale session cookie should be cleared") {
-			assert.Empty(t, cleared.Value)
-		}
+		cleared := sessionCookieFrom(recorder)
+		require.NotNil(t, cleared, "the stale session cookie should be cleared")
+		assert.Empty(t, cleared.Value)
 	})
 
 	t.Run("Redis error passes the request as a guest", func(t *testing.T) {
-		brokenRedis := redis.NewClient(&redis.Options{
-			Addr: "localhost:9999",
-		})
-		recorder := run(t, OptionalAuth(brokenRedis), &http.Cookie{Name: "session_id", Value: fakeSessionID})
+		recorder := run(t, OptionalAuth(unavailableRedis(t)), &http.Cookie{Name: "session_id", Value: fakeSessionID})
 		assert.Equal(t, http.StatusOK, recorder.Code)
 		assert.Empty(t, seenUserID)
 	})

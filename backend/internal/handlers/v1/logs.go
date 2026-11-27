@@ -1,7 +1,6 @@
 package v1
 
 import (
-	"math/big"
 	"net/http"
 	"strconv"
 
@@ -49,10 +48,11 @@ func (h *LogHandler) UpsertLog(c *echo.Context) error {
 
 	var playtime pgtype.Numeric
 	if req.Playtime != nil {
-		num := new(big.Rat)
-		if _, ok := num.SetString(*req.Playtime); ok {
-			playtime = pgtype.Numeric{Int: num.Num(), Exp: 0, Valid: true}
-			_ = playtime.Scan(*req.Playtime)
+		if err := playtime.Scan(*req.Playtime); err != nil || !playtime.Valid {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Playtime must be a number of hours"})
+		}
+		if hours, err := playtime.Float64Value(); err != nil || hours.Float64 < 0 {
+			return c.JSON(http.StatusBadRequest, map[string]string{"error": "Playtime cannot be negative"})
 		}
 	}
 

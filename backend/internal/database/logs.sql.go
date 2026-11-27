@@ -167,13 +167,13 @@ INSERT INTO user_logs(
     $3,
     $4,
     $5,
-    $6,
+    COALESCE($6::numeric, 0),
     $7
 ) ON CONFLICT (user_id, game_id) DO UPDATE
 SET status = EXCLUDED.status,
     rating = EXCLUDED.rating,
     review = EXCLUDED.review,
-    playtime = EXCLUDED.playtime,
+    playtime = COALESCE($6::numeric, user_logs.playtime),
     contains_spoiler = EXCLUDED.contains_spoiler,
     updated_at = NOW()
 RETURNING id, user_id, game_id, status, rating, review, playtime, contains_spoiler, created_at, updated_at
