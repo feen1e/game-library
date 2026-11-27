@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
@@ -33,10 +35,8 @@ func (rv RequestValidator) Validate(i any) error {
 }
 
 func main() {
-	err := godotenv.Load()
-	if err != nil {
+	if err := godotenv.Load(); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		log.Fatalf("Error loading .env file: %v", err)
-		return
 	}
 
 	ctx := context.Background()
@@ -93,6 +93,11 @@ func main() {
 		}
 	}()
 
+	frontendURL := os.Getenv("FRONTEND_URL")
+	if frontendURL == "" {
+		frontendURL = "http://localhost:5173"
+	}
+
 	e := echo.New()
 
 	v := validator.New()
@@ -103,10 +108,18 @@ func main() {
 
 	e.Validator = &RequestValidator{validator: v}
 
+	// Behind a reverse proxy the client address is read from X-Forwarded-For
+	// Only enable behind a trusted proxy, otherwise it could be spoofed
+	if os.Getenv("TRUST_PROXY_HEADERS") == "true" {
+		e.IPExtractor = echo.ExtractIPFromXFFHeader()
+	} else {
+		e.IPExtractor = echo.ExtractIPDirect()
+	}
+
 	e.Use(echoMiddleware.RequestLogger())
 	e.Use(echoMiddleware.Recover())
 	e.Use(echoMiddleware.CORSWithConfig(echoMiddleware.CORSConfig{
-		AllowOrigins:     []string{"http://localhost:5173"},
+		AllowOrigins:     []string{frontendURL},
 		AllowMethods:     []string{http.MethodGet, http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete},
 		AllowCredentials: true,
 	}))
@@ -115,7 +128,7 @@ func main() {
 		Pool:        pool,
 		DB:          dbQueries,
 		RedisClient: redisClient,
-		FrontendURL: os.Getenv("FRONTEND_URL"),
+		FrontendURL: frontendURL,
 	}
 
 	gameHandler := &v1.GameHandler{
@@ -174,11 +187,19 @@ func main() {
 	}
 	e.Use(apiLimit)
 
-	e.GET("/", func(c *echo.Context) error {
-		return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
-	}, authMiddleware) // middleware test
+	// e.GET("/", func(c *echo.Context) error {
+	// 	return c.JSON(http.StatusOK, map[string]string{"message": "Hello, World!"})
+	// }, authMiddleware) // middleware test
 
+	// used by the container health check
 	e.GET("/health", func(c *echo.Context) error {
+		ctx := c.Request().Context()
+		if err := pool.Ping(ctx); err != nil {
+			return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "database unavailable"})
+		}
+		if err := redisClient.Ping(ctx).Err(); err != nil {
+			return c.JSON(http.StatusServiceUnavailable, map[string]string{"status": "redis unavailable"})
+		}
 		return c.JSON(http.StatusOK, map[string]string{"status": "ok"})
 	})
 
