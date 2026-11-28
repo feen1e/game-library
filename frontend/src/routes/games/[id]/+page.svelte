@@ -323,8 +323,8 @@
 					</div>
 				</div>
 				{#if data.user}
-					<div class="flex flex-wrap items-center gap-2">
-						<AddToListButton gameId={data.gameId} />
+					<div class="grid gap-2 sm:inline-grid {data.myLog ? 'grid-cols-2' : 'grid-cols-1'}">
+						<AddToListButton gameId={data.gameId} class="h-full w-full" />
 						{#if data.myLog}
 							<button
 								type="button"
@@ -335,7 +335,7 @@
 									? `You already have ${MAX_FAVORITE_GAMES} favorite games. Remove one on your profile first.`
 									: undefined}
 								aria-pressed={isFavorite}
-								class="cursor-pointer rounded-lg border border-black px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 {isFavorite
+								class="w-full cursor-pointer rounded-lg border border-black px-4 py-2.5 text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 {isFavorite
 									? 'bg-white text-black hover:border-red-800 hover:text-red-800'
 									: 'bg-black text-white hover:border-blue-500 hover:bg-blue-500'}"
 							>

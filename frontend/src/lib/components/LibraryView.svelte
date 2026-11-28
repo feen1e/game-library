@@ -147,6 +147,10 @@
 	};
 </script>
 
+<svelte:head>
+	<title>{isOwnProfile ? 'Your library' : `${username}’s library`} | Game Library</title>
+</svelte:head>
+
 <div class="space-y-8">
 	<!-- Header -->
 	<div>
