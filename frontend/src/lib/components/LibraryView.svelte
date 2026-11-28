@@ -187,7 +187,7 @@
 							<span
 								class="rounded-full px-1.5 py-0.5 text-xs {activeTab === tab.id
 									? 'bg-blue-500 text-white'
-									: 'bg-gray-200 text-gray-500'}"
+									: 'bg-gray-200 text-gray-600'}"
 							>
 								{tabCounts[tab.id]}
 							</span>
@@ -295,12 +295,12 @@
 
 					<!-- Card footer -->
 					<div class="flex flex-1 flex-col justify-between border-t border-black p-3">
-						<h3
+						<h2
 							class="line-clamp-1 text-sm font-semibold text-black transition-colors group-hover:text-blue-500"
 							title={game.title}
 						>
 							{game.title}
-						</h3>
+						</h2>
 
 						<div class="mt-1.5 text-xs text-gray-500">
 							{game.playtime > 0 ? `${game.playtime.toFixed(1)}h played` : 'Unplayed'}
