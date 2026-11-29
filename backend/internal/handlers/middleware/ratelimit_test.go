@@ -15,9 +15,7 @@ import (
 )
 
 func TestRateLimitMiddleware(t *testing.T) {
-	mr, err := miniredis.Run()
-	require.NoError(t, err)
-	defer mr.Close()
+	mr := miniredis.RunT(t)
 
 	redisClient := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 	e := echo.New()
@@ -87,8 +85,7 @@ func TestRateLimitMiddleware(t *testing.T) {
 	})
 
 	t.Run("Lets requests through when Redis is unavailable", func(t *testing.T) {
-		broken := redis.NewClient(&redis.Options{Addr: "localhost:9999"})
-		mw := RateLimit(broken, RateLimitConfig{Name: "broken", Limit: 1, Window: time.Hour})
+		mw := RateLimit(unavailableRedis(t), RateLimitConfig{Name: "broken", Limit: 1, Window: time.Hour})
 		for range 3 {
 			assert.Equal(t, http.StatusOK, send(t, mw, http.MethodGet, "/api/v1/games", "203.0.113.7:1").Code)
 		}

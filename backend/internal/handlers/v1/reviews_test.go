@@ -189,6 +189,39 @@ func TestReviewHandler_ReviewsAndKudos(t *testing.T) {
 		assert.False(t, reviews[1].HasKudos)
 	})
 
+	t.Run("Counts kudos from one user only once", func(t *testing.T) {
+		kudosURL := fmt.Sprintf("/api/v1/me/kudos/game/1111/review/%s", aliceID)
+		for range 2 {
+			req := httptest.NewRequest(http.MethodPost, kudosURL, nil)
+			req.Header.Set("X-Test-User-ID", bobID)
+			rec := httptest.NewRecorder()
+			env.Echo.ServeHTTP(rec, req)
+			assert.Equal(t, http.StatusOK, rec.Code)
+		}
+
+		req := httptest.NewRequest(http.MethodGet, "/api/v1/games/1111/reviews?sort=kudos&page=1&limit=20", nil)
+		rec := httptest.NewRecorder()
+		env.Echo.ServeHTTP(rec, req)
+		require.Equal(t, http.StatusOK, rec.Code)
+
+		var reviews []models.SingleReview
+		require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &reviews))
+		require.NotEmpty(t, reviews)
+		assert.Equal(t, "alice", reviews[0].Username)
+		assert.Equal(t, int32(1), reviews[0].KudosCount)
+		assert.False(t, reviews[0].HasKudos)
+	})
+
+	t.Run("Returns 404 for kudos to a review that does not exist", func(t *testing.T) {
+		url := fmt.Sprintf("/api/v1/me/kudos/game/2222/review/%s", aliceID)
+		req := httptest.NewRequest(http.MethodPost, url, nil)
+		req.Header.Set("X-Test-User-ID", bobID)
+		rec := httptest.NewRecorder()
+
+		env.Echo.ServeHTTP(rec, req)
+		assert.Equal(t, http.StatusNotFound, rec.Code)
+	})
+
 	t.Run("Filters reviews by specific rating", func(t *testing.T) {
 		req := httptest.NewRequest(http.MethodGet, "/api/v1/games/1111/reviews?sort=time&page=1&limit=20&rating=8", nil)
 		req.Header.Set("X-Test-User-ID", aliceID)
@@ -206,7 +239,6 @@ func TestReviewHandler_ReviewsAndKudos(t *testing.T) {
 	})
 
 	t.Run("Removes kudos properly", func(t *testing.T) {
-		// Bob removes kudos from Alice's review
 		delURL := fmt.Sprintf("/api/v1/me/kudos/game/1111/review/%s", aliceID)
 		delReq := httptest.NewRequest(http.MethodDelete, delURL, nil)
 		delReq.Header.Set("X-Test-User-ID", bobID)
@@ -215,21 +247,24 @@ func TestReviewHandler_ReviewsAndKudos(t *testing.T) {
 		env.Echo.ServeHTTP(delRec, delReq)
 		assert.Equal(t, http.StatusOK, delRec.Code)
 
-		// verify Alice's kudos count is back to 0
 		revReq := httptest.NewRequest(http.MethodGet, "/api/v1/games/1111/reviews?sort=kudos&page=1&limit=20", nil)
 		revReq.Header.Set("X-Test-User-ID", bobID)
 		revRec := httptest.NewRecorder()
 
 		env.Echo.ServeHTTP(revRec, revReq)
+		require.Equal(t, http.StatusOK, revRec.Code)
 		var reviews []models.SingleReview
 		require.NoError(t, json.Unmarshal(revRec.Body.Bytes(), &reviews))
 
+		found := false
 		for _, r := range reviews {
 			if r.Username == "alice" {
+				found = true
 				assert.Equal(t, int32(0), r.KudosCount)
 				assert.False(t, r.HasKudos)
 			}
 		}
+		assert.True(t, found, "Alice's review must be listed")
 	})
 
 	t.Run("Rejects invalid query parameters on GetGameReviews", func(t *testing.T) {

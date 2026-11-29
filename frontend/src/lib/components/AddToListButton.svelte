@@ -3,7 +3,7 @@
 	import { api, ApiError } from '#lib/api.ts';
 	import type { ListSummary } from '#lib/types.ts';
 
-	let { gameId }: { gameId: number } = $props();
+	let { gameId, class: className = '' }: { gameId: number; class?: string } = $props();
 
 	let root = $state<HTMLDivElement>();
 	let isOpen = $state(false);
@@ -103,7 +103,7 @@
 		onclick={toggleOpen}
 		aria-expanded={isOpen}
 		aria-haspopup="true"
-		class="cursor-pointer rounded-lg border border-black bg-white px-4 py-2.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
+		class="cursor-pointer rounded-lg border border-black bg-white px-4 py-2.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 {className}"
 	>
 		Add to list
 	</button>

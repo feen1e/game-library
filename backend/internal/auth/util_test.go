@@ -30,9 +30,12 @@ func TestSanitizeUsername(t *testing.T) {
 }
 
 func TestGenerateRandomSuffix(t *testing.T) {
-	result := generateRandomSuffix(2)
-	assert.Len(t, result, 4)
+	seen := map[string]bool{}
+	for range 20 {
+		suffix := generateRandomSuffix(2)
+		assert.Regexp(t, `^[0-9a-f]{4}$`, suffix)
+		seen[suffix] = true
+	}
 
-	result2 := generateRandomSuffix(2)
-	assert.NotEqual(t, result, result2, "Suffixes should be random")
+	assert.Greater(t, len(seen), 1, "suffixes should be random")
 }

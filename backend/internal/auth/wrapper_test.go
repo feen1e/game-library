@@ -26,7 +26,6 @@ func TestInjectProvider(t *testing.T) {
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, req)
 
-	assert.NotNil(t, injectedProvider)
-	assert.Equal(t, "steam", injectedProvider.(string))
+	assert.Equal(t, "steam", injectedProvider)
 	assert.Equal(t, http.StatusOK, rec.Code)
 }

@@ -181,38 +181,41 @@
 				<div class="flex flex-wrap items-center justify-center gap-3 sm:justify-start">
 					<h1 class="text-3xl font-bold text-black sm:text-4xl">{stats.username}</h1>
 
-					{#if isOwnProfile}
-						<a
-							href={resolve('/settings')}
-							class="rounded-lg border border-black bg-white px-2.5 py-1 text-xs font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
-						>
-							Edit profile / sync Steam data
-						</a>
-					{:else if !isLoggedIn}
-						<a
-							href={resolve('/login')}
-							class="rounded-lg border border-black bg-black px-4 py-1.5 text-sm font-medium text-white transition-colors hover:border-blue-500 hover:bg-blue-500"
-						>
-							Log in to follow
-						</a>
-					{:else}
-						<button
-							type="button"
-							onclick={toggleFollow}
-							disabled={isTogglingFollow}
-							aria-pressed={isFollowing}
-							class="cursor-pointer rounded-lg border px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 {isFollowing
-								? 'border-black bg-white text-black hover:border-red-800 hover:text-red-800'
-								: 'border-black bg-black text-white hover:border-blue-500 hover:bg-blue-500'}"
-						>
-							{isFollowing ? 'Following' : 'Follow'}
-						</button>
-					{/if}
+					<div class="inline-grid grid-cols-2 gap-2">
+						{#if isOwnProfile}
+							<a
+								href={resolve('/settings')}
+								class="w-full rounded-lg border border-black bg-white px-4 py-1.5 text-center text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
+							>
+								Edit profile / sync
+							</a>
+						{:else if !isLoggedIn}
+							<a
+								href={resolve('/login')}
+								class="w-full rounded-lg border border-black bg-black px-4 py-1.5 text-center text-sm font-medium text-white transition-colors hover:border-blue-500 hover:bg-blue-500"
+							>
+								Log in to follow
+							</a>
+						{:else}
+							<button
+								type="button"
+								onclick={toggleFollow}
+								disabled={isTogglingFollow}
+								aria-pressed={isFollowing}
+								class="w-full cursor-pointer rounded-lg border px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 {isFollowing
+									? 'border-black bg-white text-black hover:border-red-800 hover:text-red-800'
+									: 'border-black bg-black text-white hover:border-blue-500 hover:bg-blue-500'}"
+							>
+								{isFollowing ? 'Following' : 'Follow'}
+							</button>
+						{/if}
 
-					<ShareButton
-						path={resolve('/profile/[username]', { username: stats.username })}
-						label="Share profile"
-					/>
+						<ShareButton
+							path={resolve('/profile/[username]', { username: stats.username })}
+							label="Share profile"
+							class="h-full w-full"
+						/>
+					</div>
 				</div>
 
 				{#if followError}

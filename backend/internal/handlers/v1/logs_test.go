@@ -123,6 +123,76 @@ func TestLogHandler_UpsertLog(t *testing.T) {
 		assert.Contains(t, rec.Body.String(), `"status":"playing"`)
 	})
 
+	t.Run("Updates the existing log and removes the rating and review", func(t *testing.T) {
+		upsert := func(payload v1.CreateLogRequest) {
+			t.Helper()
+			jsonBody, _ := json.Marshal(payload)
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/me/logs", bytes.NewReader(jsonBody))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			rec := httptest.NewRecorder()
+			c := env.Echo.NewContext(req, rec)
+			c.Set("user_id", userIDString)
+			require.NoError(t, env.Handler.UpsertLog(c))
+			require.Equal(t, http.StatusOK, rec.Code, rec.Body.String())
+		}
+		var userUUID pgtype.UUID
+		require.NoError(t, userUUID.Scan(userIDString))
+		getLog := func() database.GetUserLogForGameRow {
+			t.Helper()
+			log, err := env.DB.GetUserLogForGame(context.Background(), database.GetUserLogForGameParams{UserID: userUUID, GameID: 999})
+			require.NoError(t, err)
+			return log
+		}
+
+		rating := int16(4)
+		review := "Changed my mind."
+		upsert(v1.CreateLogRequest{GameID: 999, Status: "dropped", Rating: &rating, Review: &review, ContainsSpoiler: true})
+		log := getLog()
+		assert.Equal(t, database.LogStatusDropped, log.Status)
+		assert.Equal(t, int16(4), log.Rating.Int16)
+		assert.Equal(t, "Changed my mind.", log.Review.String)
+		assert.True(t, log.ContainsSpoiler)
+
+		// a request without a rating and review removes them
+		upsert(v1.CreateLogRequest{GameID: 999, Status: "dropped"})
+		log = getLog()
+		assert.False(t, log.Rating.Valid, "the rating must be removed")
+		assert.False(t, log.Review.Valid, "the review must be removed")
+
+		// the playtime from the first request was not sent again, so it is kept
+		hours, err := log.Playtime.Float64Value()
+		require.NoError(t, err)
+		assert.InDelta(t, 21.3, hours.Float64, 0.001)
+
+		// an explicit playtime replaces it
+		newPlaytime := "3.5"
+		upsert(v1.CreateLogRequest{GameID: 999, Status: "dropped", Playtime: &newPlaytime})
+		hours, err = getLog().Playtime.Float64Value()
+		require.NoError(t, err)
+		assert.InDelta(t, 3.5, hours.Float64, 0.001)
+
+		logs, err := env.DB.GetUserLogs(context.Background(), userUUID)
+		require.NoError(t, err)
+		assert.Len(t, logs, 1)
+	})
+
+	t.Run("Rejects an invalid or negative playtime", func(t *testing.T) {
+		for _, value := range []string{"a lot", "-2"} {
+			playtime := value
+			payload := v1.CreateLogRequest{GameID: 999, Status: "playing", Playtime: &playtime}
+			jsonBody, _ := json.Marshal(payload)
+
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/me/logs", bytes.NewReader(jsonBody))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			rec := httptest.NewRecorder()
+			c := env.Echo.NewContext(req, rec)
+			c.Set("user_id", userIDString)
+
+			require.NoError(t, env.Handler.UpsertLog(c))
+			assert.Equal(t, http.StatusBadRequest, rec.Code, value)
+		}
+	})
+
 	t.Run("Fails with validation error on invalid status", func(t *testing.T) {
 		payload := v1.CreateLogRequest{
 			GameID: 999,
@@ -195,6 +265,12 @@ func TestLogHandler_DeleteLog(t *testing.T) {
 
 		env.Echo.ServeHTTP(delRec, delReq)
 		assert.Equal(t, http.StatusOK, delRec.Code)
+
+		var userUUID pgtype.UUID
+		require.NoError(t, userUUID.Scan(userIDString))
+		exists, err := env.DB.LogExists(context.Background(), database.LogExistsParams{UserID: userUUID, GameID: 111})
+		require.NoError(t, err)
+		assert.False(t, exists, "the log must be removed from the database")
 	})
 
 	t.Run("Returns bad request for invalid game id", func(t *testing.T) {

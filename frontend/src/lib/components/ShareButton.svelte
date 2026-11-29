@@ -2,7 +2,11 @@
 	import { page } from '$app/state';
 
 	// `path` is an in-app path, like resolve('/profile/[username]', { username })
-	let { path, label = 'Share' }: { path: string; label?: string } = $props();
+	let {
+		path,
+		label = 'Share',
+		class: className = ''
+	}: { path: string; label?: string; class?: string } = $props();
 
 	let url = $derived(`${page.url.origin}${path}`);
 	let copyState = $state<'idle' | 'copied' | 'failed'>('idle');
@@ -25,7 +29,7 @@
 	<button
 		type="button"
 		onclick={copyLink}
-		class="cursor-pointer rounded-lg border border-black bg-white px-3 py-1.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500"
+		class="cursor-pointer rounded-lg border border-black bg-white px-3 py-1.5 text-sm font-medium text-black transition-colors hover:border-blue-500 hover:text-blue-500 {className}"
 	>
 		{copyState === 'copied' ? 'Link copied!' : label}
 	</button>

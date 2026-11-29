@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"os"
 	"testing"
 
 	"github.com/markbates/goth"
@@ -11,18 +10,11 @@ import (
 )
 
 func TestInitializeProviders(t *testing.T) {
-	_ = os.Setenv("SESSION_KEY", "secret_session_key")
-	_ = os.Setenv("GOOGLE_CLIENT_ID", "google-id")
-	_ = os.Setenv("GOOGLE_CLIENT_SECRET", "google-secret")
-	_ = os.Setenv("STEAM_API_KEY", "steam-key")
-
-	defer func() {
-		_ = os.Unsetenv("SESSION_KEY")
-		_ = os.Unsetenv("GOOGLE_CLIENT_ID")
-		_ = os.Unsetenv("GOOGLE_CLIENT_SECRET")
-		_ = os.Unsetenv("STEAM_API_KEY")
-		goth.ClearProviders()
-	}()
+	t.Setenv("SESSION_KEY", "secret_session_key")
+	t.Setenv("GOOGLE_CLIENT_ID", "google-id")
+	t.Setenv("GOOGLE_CLIENT_SECRET", "google-secret")
+	t.Setenv("STEAM_API_KEY", "steam-key")
+	t.Cleanup(goth.ClearProviders)
 
 	InitializeProviders()
 	assert.NotNil(t, gothic.Store)
